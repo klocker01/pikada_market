@@ -9,7 +9,7 @@ Phase 1 code is done and runs locally:
 - **Backend:** Laravel 13 + Sanctum, `GET /api/health`, CORS, Dockerfile for Render, Pest tests (2 passing, run against Postgres).
 - **Frontend:** Vite 8 + React 19 + TypeScript 7, a placeholder page that shows the backend status ("waking up" message included), `vercel.json` for client-side routes.
 
-Pushed to GitHub. Neon and Render are set up by the user; Vercel follows now that the repo has content.
+Pushed to GitHub. The Vercel frontend is live. The Render backend waits for the `DB_URL` environment variable to be fixed.
 
 ## Timeline
 
@@ -61,6 +61,7 @@ Pushed to GitHub. Neon and Render are set up by the user; Vercel follows now tha
 |---|---|---|
 | 2026-12-08 | The log export removed full email addresses, but the part before "@" still showed up inside a shell command in the logs. Caught before pushing. | The script now reads the owner's email from `git config` at runtime and removes both the full address and the part before "@". The commit was amended before any push. |
 | 2026-12-08 | After this repo got its own git email, the export script would have read only that address and stopped hiding the owner's real email. | The script now reads the email from every git config level (system, global, repo) and skips GitHub no-reply addresses. |
+| 2026-12-08 | First Render deploy failed: `connection to 127.0.0.1:5432 … database "laravel"`. `DB_URL` was not set on Render, so Laravel used its built-in defaults. | Set `DB_URL` (exact name) in Render → Environment. `start.sh` now stops with a clear "DB_URL is not set" message instead of the confusing connection error. |
 
 ## Known issues / risks
 
@@ -75,6 +76,6 @@ Pushed to GitHub. Neon and Render are set up by the user; Vercel follows now tha
 
 | Part | URL |
 |---|---|
-| Frontend (Vercel) | _not deployed yet_ |
-| Backend (Render) | _not deployed yet_ |
-| Database (Neon) | _not created yet_ |
+| Frontend (Vercel) | https://pikada-market.vercel.app ✅ live |
+| Backend (Render) | https://pikada-market-api.onrender.com (first deploy failed: `DB_URL` missing; being fixed) |
+| Database (Neon) | created (region Frankfurt) |

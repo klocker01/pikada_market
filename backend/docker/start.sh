@@ -4,6 +4,14 @@
 # ------------------------------------------------------------------
 set -e  # stop at the first failing command
 
+# Fail fast with a clear message if the database settings are missing.
+# (Without them Laravel silently falls back to 127.0.0.1 / database "laravel",
+# which produces a confusing "connection refused" error.)
+if [ -z "$DB_URL" ] && [ -z "$DB_HOST" ]; then
+    echo "ERROR: DB_URL is not set. Add the Neon connection string as DB_URL in Render -> Environment." >&2
+    exit 1
+fi
+
 # Render says which port to listen on through $PORT (default 10000).
 # Apache listens on 80 by default, so we rewrite its config.
 PORT="${PORT:-10000}"

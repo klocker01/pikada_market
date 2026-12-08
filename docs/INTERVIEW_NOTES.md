@@ -68,3 +68,20 @@ The repository is public. Raw logs contain personal data (email, home folder pat
   - The `cancelled` flag in `useEffect` ignores answers that arrive after the component is gone. This is a common React pattern.
 - `vercel.json` sends every URL to `index.html`, so a refresh on `/product/x` doesn't give a 404. React decides what to show.
 - `VITE_API_URL`: Vite exposes only variables starting with `VITE_` to browser code. They are baked in at build time.
+
+### Practice questions
+
+**Q1. What does `/api/health` check, and who uses it?**
+It checks two things: that Laravel answers, and that it can reach the database (it runs `select 1`). It answers 200 if all is fine, or 503 if the database is unreachable.
+Two users:
+- **Render's health check** decides whether a new deploy is healthy before switching traffic to it.
+- **Our frontend** calls it first, to wake up the sleeping free server and show "waking up…" or "online".
+
+**Q2. Why does the Dockerfile copy `composer.json` and run `composer install` before copying the rest of the code?**
+Docker **layer caching**. Each Dockerfile step is saved as a layer. If the files used by a step haven't changed, Docker reuses the saved layer instead of running the step again. Dependencies change rarely and code changes often. Installing dependencies first means a code-only change reuses the slow `composer install` layer, so builds are faster.
+Python example: `COPY requirements.txt .` → `RUN pip install -r requirements.txt` → `COPY . .`.
+
+**Q3. What is CORS and what does our setting allow?**
+CORS = Cross-Origin Resource Sharing. An *origin* is scheme + domain + port, e.g. `https://pikada-market.vercel.app`. By default a browser does not let JavaScript from one origin read responses from another origin. The server can allow it by sending an `Access-Control-Allow-Origin` header.
+Our `config/cors.php` allows only the origins in `FRONTEND_URL` (our Vercel site, plus localhost for development), only on `/api/*` paths, and without cookies (we use Bearer tokens).
+Note: CORS is enforced by **browsers**. It does not stop tools like `curl` or other servers, so it is not a replacement for authentication.
