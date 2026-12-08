@@ -9,16 +9,25 @@ use Illuminate\Support\Facades\DB;
 /**
  * Entry point for `php artisan db:seed`.
  *
- * The server runs `db:seed` on every start (see docker/start.sh), so this
- * seeder is idempotent: it only fills an EMPTY database and otherwise does
- * nothing. To rebuild local data from scratch: `php artisan migrate:fresh --seed`.
+ * The server runs `db:seed` on every start (see docker/start.sh), so every
+ * step here is idempotent (safe to repeat):
+ *  - the catalog is only created when the database has no products yet;
+ *  - the demo account is "get or create".
+ *
+ * To rebuild local data from scratch: `php artisan migrate:fresh --seed`.
  */
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->seedCatalogOnce();
+        $this->call(DemoUserSeeder::class);
+    }
+
+    private function seedCatalogOnce(): void
+    {
         if (Product::query()->exists()) {
-            $this->command?->info('Demo data already present: skipping seeding.');
+            $this->command?->info('Catalog already present: skipping catalog seeding.');
 
             return;
         }

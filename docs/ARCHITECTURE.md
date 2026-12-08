@@ -89,10 +89,10 @@ Relations: a product has many offers; a seller has many offers; an offer has man
 | GET | `/api/covers/{slug}.svg` | – | ✅ built. Generated product cover picture |
 | GET | `/api/home` | – | Homepage layout: ordered list of blocks |
 | GET | `/api/home/blocks/{key}` | – | Data for one block: `banners`, `bestsellers`, `deals`, `new-releases`, `categories` |
-| GET | `/api/catalog/filters` | – | Filter options (platforms, regions, categories, price range) |
-| GET | `/api/products` | – | Store list. Query: `q, category, platform, region, min_price, max_price, in_stock, sort, page` |
-| GET | `/api/products/{slug}` | – | Product details plus seller offers |
-| GET | `/api/search/suggest?q=` | – | Autocomplete suggestions (typo-tolerant) |
+| GET | `/api/catalog/filters` | – | ✅ built. Filter options: categories, platforms, regions, price range, sort options with labels |
+| GET | `/api/products` | – | ✅ built. Store list. Query: `q`, `category`, `platform` (comma list), `region` (comma list), `min_price_cents`, `max_price_cents`, `in_stock=1`, `sort` (relevance, popular, price_asc, price_desc, newest, discount), `page`, `per_page` (max 48) |
+| GET | `/api/products/{slug}` | – | ✅ built. Product details plus in-stock seller offers (cheapest first, with stock and seller rating) |
+| GET | `/api/search/suggest?q=` | – | ✅ built. Up to 6 typo-tolerant suggestions (`q`: at least 2 characters) |
 | POST | `/api/cart/quote` | – | Recalculate the cart with current prices and stock |
 | POST | `/api/auth/register` | – | Create an account; returns a token |
 | POST | `/api/auth/login` | – | Log in (rate-limited); returns a token |
@@ -110,11 +110,25 @@ Relations: a product has many offers; a seller has many offers; an offer has man
 2. A frontend registry maps each block `type` to a React component. Each component fetches its own `source` and has its own loading and error state. One failing block doesn't break the page, and unknown types are skipped.
 3. On the backend, each block key maps to its own provider class (`BestSellersBlock`, `DealsBlock`…) that reads its own data.
 
-### 4.2 Typo-tolerant search
-- The `pg_trgm` extension splits text into 3-letter pieces ("trigrams") and measures how many pieces two strings share, so `"strfall odysy"` still matches "Starfall Odyssey".
-- This is combined with `ILIKE '%term%'` for partial names and backed by a GIN trigram index.
-- Results are ranked: names that start with the term first, then by similarity.
-- The same search is used by autocomplete (`/api/search/suggest`) and the store (`/store?q=…`).
+### 4.2 Store queries and typo-tolerant search: built (Phase 3)
+All store queries live in **`app/Models/Builders/ProductBuilder.php`**, a custom Eloquent query builder (the Laravel version of a Django custom QuerySet):
+
+```php
+Product::query()->withPricing()->search('strfall')->onPlatforms(['steam'])->sortBy('price_asc')->paginate(24);
+```
+
+- **`withPricing()`** LEFT JOINs a subquery that computes, per product, the cheapest price among active offers that still have keys (`min_price_cents`, null = sold out), plus the number of such offers.
+- **`search()`** splits the term into words. **Every word** must either:
+  - appear in the title (`ILIKE '%word%'`), for partial names; or
+  - be similar to a whole word of the title (`word <<% title`, pg_trgm *strict word similarity* ≥ 0.25), for typos.
+- **Why per word, and why "strict"?** Both choices were measured on our data:
+  - Comparing the whole phrase let one common word ("steam") match every Steam product.
+  - Non-strict `word_similarity` scored the false match `star`→"Steam" (0.40) the same as the real typo `crwn`→"Crown" (0.40).
+  - `strict_word_similarity` separates them: false matches ≤ 0.22, real typos ≥ 0.29.
+- **Ranking for `relevance`:** (1) title starts with the term, (2) more words matched exactly, (3) `similarity()` of the whole title (extra words lower it), (4) most sold.
+- **Index:** `EXPLAIN` confirms that the GIN trigram index serves both `ILIKE` and `<<%`.
+- **Safety:** `%` and `_` in user input are escaped, so they are not LIKE wildcards. All values go in as bound parameters, never pasted into SQL.
+- The same search is used by the store (`/api/products?q=`) and the autocomplete (`/api/search/suggest`).
 
 ### 4.3 Checkout and key delivery (one database transaction)
 1. Validate the input: 1–20 items, quantity 1–5 each.

@@ -113,6 +113,10 @@ All data is fictional and created by seeders: about 125 products (games, DLC, gi
 cd backend && php artisan migrate:fresh --seed
 ```
 
+## Demo account
+
+Reviewers can log in without registering: **`demo@pikada.test` / `demo12345`**. The credentials are public on purpose, because this is a demo with fake keys and no real payments. The account is created automatically by the seeder.
+
 ## Tests
 
 ```bash
@@ -121,7 +125,14 @@ cd backend && ./vendor/bin/pest
 
 Backend tests run against the separate `pikada_market_test` PostgreSQL database (not SQLite), because the app uses Postgres-only features (`pg_trgm` search, row locks). Each test runs inside a transaction that is rolled back afterwards.
 
-Current coverage: health endpoint, demo data seeder (complete catalog, encrypted keys, no duplicates on re-run), product cover generator (including XSS-safe escaping). Planned: registration and login, checkout (success, out of stock, declined payment, double submit, price tampering), key delivery and access rules, search.
+Current coverage (39 tests):
+- **store list:** prices, sold-out handling, every filter and sort, paging, invalid input;
+- **typo-tolerant search:** typos, partial names, word order, no false matches, `%`/`_` escaping, suggestions;
+- **product page:** offers sorted by price, no key codes leaked, 404;
+- **demo data:** complete catalog, encrypted keys, no duplicates, demo account;
+- **cover generator.**
+
+Planned: registration and login, checkout (success, out of stock, declined payment, double submit, price tampering), key delivery and access rules, search.
 
 ## Deployment
 

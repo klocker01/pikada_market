@@ -20,13 +20,12 @@ class ProductFactory extends Factory
 {
     public function definition(): array
     {
-        $name = Str::title(fake()->unique()->words(3, true));
-        $title = $name.' Steam Key GLOBAL';
-
         return [
-            'name' => $name,
-            'title' => $title,
-            'slug' => Str::slug($title),
+            'name' => Str::title(fake()->unique()->words(3, true)),
+            // Closures receive the final attributes, so overriding only 'name'
+            // in a test still gives a matching title and slug.
+            'title' => fn (array $attributes) => $attributes['name'].' Steam Key GLOBAL',
+            'slug' => fn (array $attributes) => Str::slug($attributes['title']).'-'.Str::lower(Str::random(5)),
             'description' => fake()->paragraph(),
             'category_id' => Category::factory(),
             'platform_id' => Platform::factory(),

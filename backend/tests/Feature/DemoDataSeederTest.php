@@ -12,7 +12,10 @@ use App\Models\HomeSection;
 use App\Models\LicenseKey;
 use App\Models\Offer;
 use App\Models\Product;
+use App\Models\User;
+use Database\Seeders\DemoUserSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 it('creates a complete fictional catalog', function () {
     $this->seed(); // runs DatabaseSeeder
@@ -51,4 +54,15 @@ it('does not duplicate data when it runs again', function () {
     $this->seed();
 
     expect(Product::count())->toBe($productCount);
+});
+
+it('creates the public demo account once, with a hashed password', function () {
+    $this->seed();
+    $this->seed();
+
+    $users = User::where('email', DemoUserSeeder::EMAIL)->get();
+
+    expect($users)->toHaveCount(1)
+        ->and($users[0]->password)->not->toBe(DemoUserSeeder::PASSWORD)       // stored hashed
+        ->and(Hash::check(DemoUserSeeder::PASSWORD, $users[0]->password))->toBeTrue();
 });

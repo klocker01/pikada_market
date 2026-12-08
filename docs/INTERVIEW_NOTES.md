@@ -173,3 +173,107 @@ offer.license_keys.filter(status=KeyStatus.AVAILABLE).count()
 ### Tests added (11 in total)
 - **Seeder:** the full catalog exists, every product has at least 2 offers, prices are positive, keys are encrypted in the database but readable through the model, and running the seeder twice doesn't duplicate data.
 - **Covers:** the SVG endpoint works with the right headers, unknown products return 404, special characters are escaped, long names are wrapped.
+
+### Practice questions (Phase 2)
+
+**Q1. Why are prices on offers, not products? Why cents?**
+- **Offers:** one product is sold by several sellers, each at their own price. That is what a marketplace is.
+- **Cents:** decimal numbers like 59.99 can't be stored exactly in binary floating point (`0.1 + 0.2 = 0.30000000000000004` in both Python and JS). Adding up many prices then slowly drifts. Integers are exact, so `5999` cents is always exactly €59.99. This also matters for the frontend: JavaScript has only one number type (a float), and whole numbers stay exact in it (up to 2^53).
+
+**Q2. What if someone steals a database dump? What if `APP_KEY` changes?**
+- **Stolen dump:** the `code` column holds only ciphertext (AES-256, encrypted with `APP_KEY`). Without the key it is useless. The key lives only in Render's environment variables, never in git.
+- **Changed `APP_KEY`:** existing keys can **no longer be decrypted**. Laravel throws "The MAC is invalid" and buyers can't see the keys they bought. So you never rotate `APP_KEY` without re-encrypting the data. (Logins are not affected: Sanctum stores tokens as SHA-256 hashes, which don't use `APP_KEY`.)
+
+**Q3. The seeder runs on every server start. What makes that safe?**
+1. **Idempotent check:** "products already exist? → skip". Restarts never duplicate data. The demo user uses `firstOrCreate`, which is Django's `get_or_create`.
+2. **One transaction** (`DB::transaction`, Django's `transaction.atomic()`): if seeding fails halfway, everything is rolled back. The database stays empty and the next start tries again cleanly, with no half-filled catalog.
+
+### "How are keys generated? Can they be brute-forced?"
+- **Generation** (`LicenseKey::generateCode()`): `PIKA-` plus 3 groups of 4 characters. The alphabet has 32 characters (no look-alikes such as 0/O, 1/I), and each character is picked with **`random_int()`**, a cryptographically secure random generator. It's the PHP version of Python's `secrets.choice()`.
+- **How many combinations:** 32^12 = 2^60 ≈ 1.15 × 10^18. With 2,693 real keys, one random guess is right with probability ≈ 2.3 × 10^-15. At 1,000 guesses per second, finding *any* valid key takes about **13,500 years** on average.
+- **There is nothing to brute-force against here.** No endpoint accepts a key and says "valid" or "invalid". Keys only go *out*, to their buyer. Real stores (Steam, etc.) also rate-limit key redemption.
+- **Not predictable from the public repo:** the rest of the catalog uses a *fixed* Faker seed (same data everywhere), but key codes deliberately use `random_int()`, not Faker. Otherwise anyone could re-run the seeder from GitHub and get the same keys.
+- **The real risks are theft, not guessing.** Each is handled:
+  - database leak → keys are encrypted;
+  - leaked `APP_KEY` → it is only in Render's environment, never in git;
+  - one user reading another user's order (IDOR, "Insecure Direct Object Reference") → owner-only access plus tests (Phase 5);
+  - key codes in public JSON → `#[Hidden]` plus a test that the product page never contains `PIKA-`.
+- In a real marketplace the shop doesn't generate keys: **sellers upload keys** they bought from publishers. Our generator only simulates that stock.
+
+---
+
+## Phase 3 — Store and search API
+
+### Endpoints
+| Endpoint | What it returns |
+|---|---|
+| `GET /api/products?q=&category=&platform=steam,xbox&region=&min_price_cents=&max_price_cents=&in_stock=1&sort=&page=&per_page=` | Paginated product cards: `{data, links, meta}` |
+| `GET /api/products/{slug}` | Product details plus in-stock offers, cheapest first |
+| `GET /api/search/suggest?q=` | Up to 6 suggestions for the search dropdown |
+| `GET /api/catalog/filters` | Categories, platforms, regions, price range, sort options (so the frontend hardcodes none of them) |
+
+### Request flow (Laravel vs Django)
+```
+Laravel:  routes/api.php  →  FormRequest (validate)  →  Controller  →  ProductBuilder (queries)  →  API Resource (JSON)
+Django:   urls.py         →  Form / serializer       →  View        →  custom QuerySet           →  serializer.data
+```
+
+### Custom query builder = Django custom QuerySet
+```php
+// Laravel (ProductController@index)
+Product::query()
+    ->withPricing()
+    ->with(['category', 'platform', 'region'])      // eager loading
+    ->search($term)
+    ->onPlatforms(['steam', 'xbox'])
+    ->sortBy('price_asc')
+    ->paginate(24);
+```
+```python
+# Django equivalent
+Product.objects.with_pricing() \
+    .select_related("category", "platform", "region") \
+    .search(term) \
+    .filter(platform__slug__in=["steam", "xbox"]) \
+    .order_by(F("min_price_cents").asc(nulls_last=True))
+# + Paginator(qs, 24)
+```
+- `whereRelation('category', 'slug', $slug)` ↔ `.filter(category__slug=slug)`
+- `whereHas('availableKeys')` ↔ `.filter(Exists(...))` / `.filter(license_keys__status="available")`
+- `withCount('availableKeys')` ↔ `.annotate(stock=Count("license_keys", filter=Q(...)))`
+- `->with([...])` ↔ `select_related` / `prefetch_related`. Without it, each card would run extra queries: the **N+1 problem**. Strict mode makes that an error in tests.
+
+### How prices are computed (`withPricing`)
+```sql
+LEFT JOIN (
+  SELECT product_id, MIN(price_cents) AS min_price_cents, COUNT(*) AS offers_in_stock
+  FROM offers
+  WHERE is_active AND EXISTS (SELECT 1 FROM license_keys WHERE offer_id = offers.id AND status = 'available')
+  GROUP BY product_id
+) pricing ON pricing.product_id = products.id
+```
+It's a LEFT JOIN, so sold-out products still appear, with price `null`. `NULLS LAST` keeps them at the end when sorting by price.
+
+### Typo-tolerant search: how it works and how it was tuned
+- `pg_trgm` cuts words into 3-letter pieces: "steam" → `  s`, ` st`, `ste`, `tea`, `eam`, `am `. Two words are similar when they share many pieces.
+- **Every typed word** must match the title, either as part of it (`ILIKE '%star%'`) or by similarity to a whole word (`'strfall' <<% title`).
+- **How the threshold was chosen** (a good interview story):
+  1. First version: the whole phrase with `word_similarity ≥ 0.4`. "starfall steam" gave 48 results, because "steam" matched every Steam product.
+  2. Per-word matching fixed that, but a test failed: "star" matched every title containing "Steam" (they share "st").
+  3. Measuring showed that non-strict similarity gave **0.40** for both the false match "star"→Steam and the real typo "crwn"→Crown. No threshold can separate them.
+  4. `strict_word_similarity` compares with whole words: false matches ≤ 0.22, typos ≥ 0.29. So the threshold is **0.25**.
+- **Ranking:** starts with the term → more exact word hits → `similarity()` of the whole title (extra words lower it) → most sold.
+- **Index:** `EXPLAIN` shows Postgres can use the GIN trigram index for both `ILIKE` and `<<%`.
+- **Security:** user input always goes in as a bound parameter (`?`), never glued into SQL, so there is no SQL injection. `%` and `_` are escaped so they can't act as wildcards.
+
+### Validation (FormRequest = Django Form)
+`ProductIndexRequest::rules()` checks types and limits (sort must be one of the allowed values, `per_page` ≤ 48, prices ≥ 0). Invalid input gets **422** automatically, before the controller runs.
+
+### Strict mode
+`Model::shouldBeStrict()` (in `AppServiceProvider`, outside production) turns silent mistakes into errors in tests: lazy loading in loops (N+1), reading an attribute the query didn't select, and mass-assigning a non-fillable field.
+
+### Tests added (39 in total)
+- **Catalog:** price = cheapest *in-stock* offer, discount %, sold-out handling and `in_stock=1`, every filter, every sort, paging, 422 for bad input, filter options.
+- **Search:** typos ("strfall odysey", "hollw crwn", "pixl pirats", "ded signal"), partial names, any word order, no unrelated results, `%`/`_` not acting as wildcards, suggestions limited to 6, minimum 2 characters.
+- **Product page:** offers sorted by price, sold-out and inactive offers hidden, **no key codes in the response**, 404.
+- **Demo account:** created once, password stored hashed.

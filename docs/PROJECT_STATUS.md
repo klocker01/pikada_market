@@ -1,18 +1,17 @@
 # Project status
 
 > Living document: where the project stands right now. Updated after every phase. Outdated information is **removed**, not kept.
-> **Last updated:** 2026-12-08 (Phase 2)
+> **Last updated:** 2026-12-09 (Phase 3)
 
 ## Current state
 
-- **Live:** frontend https://pikada-market.vercel.app, backend https://pikada-market-api.onrender.com/api/health (database OK).
-- **Phase 2 done:**
-  - all database tables (catalog, sellers/offers, encrypted keys, orders, homepage);
-  - Eloquent models with relations, and factories for tests;
-  - a fictional demo catalog (125 products, 431 offers, 2,693 keys), seeded automatically on server start;
-  - generated SVG product covers.
-  - 11 tests pass.
-- **Action needed:** `FRONTEND_URL` on Render holds the Vercel dashboard link instead of `https://pikada-market.vercel.app`, so the browser blocks API calls (CORS) until it's fixed.
+- **Live:** frontend https://pikada-market.vercel.app (connected to the API, CORS fixed), backend https://pikada-market-api.onrender.com/api/health.
+- **Phase 3 done:**
+  - store API: list with search, filters, sorting and paging; product page with seller offers; search suggestions; filter options;
+  - typo-tolerant search tuned and verified on real data;
+  - Laravel strict mode in development and tests;
+  - demo account `demo@pikada.test` / `demo12345`.
+  - 39 tests pass.
 
 ## Timeline
 
@@ -27,7 +26,7 @@
 | 0 | Setup: repo, docs, log export, local tools | ✅ done |
 | 1 | Skeletons + **first deploy**: Laravel `/api/health`, React page showing backend status, Dockerfile, Render + Neon + Vercel | ✅ done |
 | 2 | Database schema + fictive seed data | ✅ done |
-| 3 | Catalog & search API (+ tests) | ⬜ |
+| 3 | Catalog & search API (+ tests) | ✅ done |
 | 4 | Auth API (+ tests) | ⬜ |
 | 5 | Checkout, keys, orders API (+ tests) | ⬜ |
 | 6 | Homepage block endpoints | ⬜ |
@@ -61,6 +60,12 @@
 | 2026-12-08 | `fakerphp/faker` moved from dev to production dependencies | The production server runs the seeder, which uses Faker; Docker installs without dev packages |
 | 2026-12-08 | Product covers are generated as SVG by `GET /api/covers/{slug}.svg` (no image files) | No copyrighted art, no files to store; strict CSP header so the SVG can't run scripts |
 | 2026-12-08 | Sessions default to the `array` driver (no stored sessions); app name defaults to "Pikada Market" | The API is stateless (Bearer tokens), so no DB write on every request; fewer Render variables needed |
+| 2026-12-09 | Store queries in a custom query builder (`ProductBuilder`), like a Django custom QuerySet | One readable place for search, filters, sorting and prices; controllers stay short |
+| 2026-12-09 | Search matches every word separately; typo matching uses pg_trgm **strict** word similarity ≥ 0.25 | Measured: whole-phrase matching let "steam" match everything; non-strict similarity couldn't tell "star"→Steam (false) from "crwn"→Crown (typo) |
+| 2026-12-09 | Prices in the API and in query parameters are in cents (`min_price_cents`) | One unit everywhere; the frontend converts for display |
+| 2026-12-09 | Product page shows only active offers with stock; never key codes | Buyers can only choose deliverable offers; keys are secret until purchase |
+| 2026-12-09 | Laravel strict mode outside production | Catches N+1 queries, missing attributes and mass-assignment mistakes in tests |
+| 2026-12-09 | Public demo account `demo@pikada.test` / `demo12345` (requested by the owner), created by an idempotent seeder | Reviewers can test checkout without registering |
 | 2026-12-08 | Commits use author `klocker01` with the GitHub no-reply email (set for this repo only); the first 4 local commits were rewritten before the first push | Keeps the owner's real email out of the public history |
 
 ## Mistakes & fixes
@@ -69,19 +74,21 @@
 |---|---|---|
 | 2026-12-08 | The log export removed full email addresses, but the part before "@" still showed up inside a shell command in the logs. Caught before pushing. | The script now reads the owner's email from `git config` at runtime and removes both the full address and the part before "@". The commit was amended before any push. |
 | 2026-12-08 | After this repo got its own git email, the export script would have read only that address and stopped hiding the owner's real email. | The script now reads the email from every git config level (system, global, repo) and skips GitHub no-reply addresses. |
+| 2026-12-09 | Search: the first version (whole phrase, threshold 0.4) returned 48 results for "starfall steam" and 57 for "star", because "star"/"steam" share their start. Caught by manual testing on real data and by a failing test. | Matching per word with strict word similarity ≥ 0.25, a threshold chosen from measured scores ("star" now 12 results). Tests guard against false matches. |
 | 2026-12-08 | Product covers: long names overflowed the picture (font too big). Found by rendering sample covers in headless Chrome. | The font size now adapts to the longest line, so the text always fits. |
 | 2026-12-08 | The seeder would have crashed on Render, because Faker was a dev-only package and the Docker image installs without dev packages. Caught before deploy. | Faker moved to production dependencies; a production-style install (`composer install --no-dev`) + seed was tested locally. |
 | 2026-12-08 | First Render deploy failed: `connection to 127.0.0.1:5432 … database "laravel"`. `DB_URL` was not set on Render, so Laravel used its built-in defaults. | Set `DB_URL` (exact name) in Render → Environment. `start.sh` now stops with a clear "DB_URL is not set" message instead of the confusing connection error. |
 
 ## Known issues / risks
 
+- **Public demo account:** anyone can log in with it and see its orders (fake keys only). A script could also buy up stock through open registration. Mitigation planned: rate limits and quantity limits on checkout (Phase 5).
 - **Render's free server sleeps** after 15 min without visitors, and the first request then takes about 1 minute. The frontend shows a "waking up" message (built). A keep-alive pinger is optional.
 - **The Docker image can't be built locally** (Docker isn't installed), so the first real build happens on Render. If it fails, Render's build log shows why.
 
 ## Ideas waiting for a decision
 
 - "Trending searches" list in the search overlay (Eneba has it). Could come from a backend endpoint.
-- A ready-made **demo account** for reviewers (e.g. shown on the login page), so they can test checkout without registering.
+
 
 ## Deployment
 
