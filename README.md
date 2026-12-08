@@ -74,24 +74,78 @@ The goal was to build the required parts **properly** in a few days, rather than
 
 ## Local setup
 
-> This section grows as the project is built.
-
 **Requirements:** PHP 8.5 with the `pdo_pgsql` extension, Composer, PostgreSQL, Node.js 22+, Python 3 (only for the log export script).
 
-On Ubuntu:
+### 1. Database (Ubuntu)
 
 ```bash
 sudo apt install -y php8.5-pgsql composer postgresql
 sudo -u postgres psql -c "CREATE ROLE pikada WITH LOGIN PASSWORD 'pikada' CREATEDB;"
-sudo -u postgres createdb -O pikada pikada_market
-sudo -u postgres createdb -O pikada pikada_market_test
+sudo -u postgres createdb -O pikada pikada_market        # app database
+sudo -u postgres createdb -O pikada pikada_market_test   # used only by tests
 ```
 
-Backend and frontend steps: _coming in Phase 1._
+### 2. Backend (Laravel API)
+
+```bash
+cd backend
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate
+php artisan serve            # → http://localhost:8000/api/health
+```
+
+### 3. Frontend (React)
+
+```bash
+cd frontend
+npm install
+cp .env.example .env.local   # VITE_API_URL=http://localhost:8000
+npm run dev                  # → http://localhost:5173
+```
 
 ## Tests
 
-_Coming with the backend phases._ Planned coverage: registration and login, checkout (success, out of stock, declined payment, double submit, price tampering), key delivery and access rules, search.
+```bash
+cd backend && ./vendor/bin/pest
+```
+
+Backend tests run against the separate `pikada_market_test` PostgreSQL database (not SQLite), because the app uses Postgres-only features (`pg_trgm` search, row locks). Each test runs inside a transaction that is rolled back afterwards.
+
+Current coverage: health endpoint. Planned: registration and login, checkout (success, out of stock, declined payment, double submit, price tampering), key delivery and access rules, search.
+
+## Deployment
+
+```
+GitHub (main branch) ──push──▶ Vercel: builds frontend/ (Vite)
+                     └─push──▶ Render: builds backend/Dockerfile, runs migrations on start
+                                        │
+                                        ▼
+                                   Neon PostgreSQL
+```
+
+Both Vercel and Render redeploy automatically on every push to `main`.
+
+| Service | Settings |
+|---|---|
+| **Neon** | Region: AWS Europe Central (Frankfurt). Use the direct (non-pooled) connection string. |
+| **Render** | Web Service, root directory `backend`, runtime Docker, free instance, region Frankfurt, health check path `/api/health`. |
+| **Vercel** | Root directory `frontend`, framework preset Vite. |
+
+Environment variables:
+
+| Where | Variable | Value |
+|---|---|---|
+| Render | `APP_ENV` / `APP_DEBUG` | `production` / `false` |
+| Render | `APP_KEY` | output of `php artisan key:generate --show` (secret) |
+| Render | `APP_URL` | the Render URL, e.g. `https://pikada-market-api.onrender.com` |
+| Render | `DB_CONNECTION` / `DB_URL` | `pgsql` / the Neon connection string (secret) |
+| Render | `LOG_CHANNEL` | `stderr` (logs show in the Render dashboard) |
+| Render | `FRONTEND_URL` | the Vercel URL (allowed by CORS) |
+| Vercel | `VITE_API_URL` | the Render URL |
+
+The free Render server sleeps after 15 minutes without traffic. The first request then takes up to a minute, and the frontend shows a "waking up" message meanwhile.
 
 ## Documentation
 

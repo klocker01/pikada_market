@@ -32,3 +32,39 @@ Risk: if an attacker can run JavaScript on our page (an XSS attack), the script 
 
 **Q3. Why does the log export run everything through `redact()`?**
 The repository is public. Raw logs contain personal data (email, home folder path) and could contain secrets (database passwords, tokens, the Laravel `APP_KEY`). `redact()` replaces them with placeholders before anything is committed.
+
+---
+
+## Phase 1 — Skeletons and first deploy
+
+### Backend (Laravel 13)
+- `composer create-project laravel/laravel backend` created the project, like `django-admin startproject`.
+- `php artisan install:api` added:
+  - `routes/api.php`, where every route automatically gets the `/api` prefix;
+  - **Sanctum**, Laravel's official package for login tokens. The `HasApiTokens` trait was added to the `User` model; a trait is a reusable set of methods "mixed into" a class, like a Python mixin.
+- **`GET /api/health`** (`app/Http/Controllers/Api/HealthController.php`):
+  - runs `select 1` against the database and returns JSON `{status, app, database, time}`;
+  - answers 200 if the database is reachable, otherwise 503 "Service Unavailable";
+  - Render uses it to check that a deploy works; the frontend uses it to wake the sleeping server.
+- **CORS** (`config/cors.php`): browsers block JavaScript from calling another domain unless that server allows it. We allow only the URLs in the `FRONTEND_URL` variable.
+- **Trust proxies** (`bootstrap/app.php`): Render's load balancer handles HTTPS and passes the request on over plain HTTP. Trusting the proxy makes Laravel read the `X-Forwarded-*` headers, so it knows the original request was HTTPS.
+- **Tests with Pest**, which works like pytest: `it('does X', function () {...})`.
+  - They run against a separate PostgreSQL database, `pikada_market_test`.
+  - `RefreshDatabase` wraps each test in a transaction and rolls it back, so tests don't affect each other.
+
+### Docker / Render
+- The `Dockerfile` is the recipe for the server image: start from the official PHP 8.5 + Apache image, add the Postgres driver, point Apache at `public/` (so `.env` can never be downloaded), install dependencies with Composer, then copy the code.
+- Dependencies are copied and installed **before** the code. Docker caches each step, so a code-only change doesn't reinstall everything.
+- `docker/start.sh` runs at every start:
+  1. make Apache listen on Render's `$PORT`;
+  2. cache the config and routes;
+  3. run the migrations;
+  4. start Apache.
+
+### Frontend (Vite + React + TypeScript)
+- `src/api/client.ts`: one place for all API calls (base URL, headers, timeout, errors). `apiGet<T>` is a *generic* function: the caller says which JSON shape it expects.
+- `src/components/BackendStatus.tsx`: calls `/api/health`.
+  - After 3 seconds without an answer, it shows "Waking up the free demo server…".
+  - The `cancelled` flag in `useEffect` ignores answers that arrive after the component is gone. This is a common React pattern.
+- `vercel.json` sends every URL to `index.html`, so a refresh on `/product/x` doesn't give a 404. React decides what to show.
+- `VITE_API_URL`: Vite exposes only variables starting with `VITE_` to browser code. They are baked in at build time.
