@@ -88,26 +88,42 @@ SECRET_PATTERNS = [
 SYSTEM_REMINDER_RE = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
 
 
+def git_emails() -> set[str]:
+    """All emails set in git config: system, global (~/.gitconfig) and this repo.
+
+    Several levels are read because this repo uses a public GitHub "no-reply"
+    address, while the owner's real email stays in the global config.
+    """
+    emails = set()
+    for scope in ("--system", "--global", "--local"):
+        try:
+            result = subprocess.run(
+                ["git", "config", scope, "user.email"], capture_output=True, text=True, cwd=REPO_ROOT
+            )
+        except OSError:
+            continue
+        if "@" in result.stdout:
+            emails.add(result.stdout.strip())
+    return emails
+
+
 def private_words() -> list[str]:
     """Personal words to remove that EMAIL_RE alone would miss.
 
-    The owner's email is read from `git config user.email` at runtime, so it
-    never has to be written inside this (public) script. Its first part
-    (before "@") is removed too, because it can appear on its own, for
-    example inside a shell command.
+    The owner's email is read from git config at runtime, so it never has
+    to be written inside this (public) script. Its first part (before "@")
+    is removed too, because it can appear on its own, for example inside a
+    shell command. GitHub no-reply addresses are public by design, so they
+    are skipped.
     """
-    try:
-        email = subprocess.run(
-            ["git", "config", "user.email"], capture_output=True, text=True, cwd=REPO_ROOT
-        ).stdout.strip()
-    except OSError:
-        return []
-    if "@" not in email:
-        return []
-    local_part = email.split("@")[0]
-    words = [email]
-    if len(local_part) >= 4:  # too-short parts would match normal words
-        words.append(local_part)
+    words = []
+    for email in git_emails():
+        if email.endswith("@users.noreply.github.com"):
+            continue
+        words.append(email)
+        local_part = email.split("@")[0]
+        if len(local_part) >= 4:  # too-short parts would match normal words
+            words.append(local_part)
     return words
 
 

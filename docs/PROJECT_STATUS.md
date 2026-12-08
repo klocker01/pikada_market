@@ -9,7 +9,7 @@ Phase 1 code is done and runs locally:
 - **Backend:** Laravel 13 + Sanctum, `GET /api/health`, CORS, Dockerfile for Render, Pest tests (2 passing, run against Postgres).
 - **Frontend:** Vite 8 + React 19 + TypeScript 7, a placeholder page that shows the backend status ("waking up" message included), `vercel.json` for client-side routes.
 
-Waiting for: the first push to GitHub (git author name/email decision), then the first deploy to Neon → Render → Vercel.
+Pushed to GitHub. Neon and Render are set up by the user; Vercel follows now that the repo has content.
 
 ## Timeline
 
@@ -53,18 +53,19 @@ Waiting for: the first push to GitHub (git author name/email decision), then the
 | 2026-12-08 | Did not install "Laravel Boost" (suggested by `CLAUDE.md`/`AGENTS.md` that the Laravel installer generated); removed those files and the Blade/Vite asset scaffolding | Not requested; the backend is API-only, so less clutter for reviewers |
 | 2026-12-08 | Docker image `php:8.5-apache`, max 10 Apache workers; migrations run when the container starts | Official image, easy to explain; the free instance has 512 MB RAM; Render's free plan has no pre-deploy step |
 | 2026-12-08 | The default Laravel `/up` route was removed; `/api/health` also checks the database | One health endpoint that proves the full chain works |
+| 2026-12-08 | Commits use author `klocker01` with the GitHub no-reply email (set for this repo only); the first 4 local commits were rewritten before the first push | Keeps the owner's real email out of the public history |
 
 ## Mistakes & fixes
 
 | Date | Mistake | Fix |
 |---|---|---|
 | 2026-12-08 | The log export removed full email addresses, but the part before "@" still showed up inside a shell command in the logs. Caught before pushing. | The script now reads the owner's email from `git config` at runtime and removes both the full address and the part before "@". The commit was amended before any push. |
+| 2026-12-08 | After this repo got its own git email, the export script would have read only that address and stopped hiding the owner's real email. | The script now reads the email from every git config level (system, global, repo) and skips GitHub no-reply addresses. |
 
 ## Known issues / risks
 
 - **Render's free server sleeps** after 15 min without visitors, and the first request then takes about 1 minute. The frontend shows a "waking up" message (built). A keep-alive pinger is optional.
 - **The Docker image can't be built locally** (Docker isn't installed), so the first real build happens on Render. If it fails, Render's build log shows why.
-- **Git author identity:** `user.name` is not set, so commits use the computer username `pikada`. Commits also contain the email from the git config, which becomes public when pushed. Waiting for the user's decision before the first push.
 
 ## Ideas waiting for a decision
 
