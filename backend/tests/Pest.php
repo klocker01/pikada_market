@@ -18,7 +18,9 @@
 use App\Models\LicenseKey;
 use App\Models\Offer;
 use App\Models\Product;
+use App\Payments\SimulatedPaymentGateway;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -49,4 +51,31 @@ function productWithOffers(array $attributes = [], array $prices = [1999], int $
     }
 
     return $product;
+}
+
+/**
+ * Creates an offer (with a new product and seller) that has $keys available keys.
+ */
+function offerWithKeys(int $priceCents = 1999, int $keys = 3, array $attributes = []): Offer
+{
+    return Offer::factory()
+        ->has(LicenseKey::factory()->count($keys), 'licenseKeys')
+        ->create(['price_cents' => $priceCents, ...$attributes]);
+}
+
+/** One cart line for /api/checkout. $price defaults to the offer's real price. */
+function cartLine(Offer $offer, int $quantity = 1, ?int $price = null): array
+{
+    return ['offer_id' => $offer->id, 'quantity' => $quantity, 'unit_price_cents' => $price ?? $offer->price_cents];
+}
+
+/** A complete /api/checkout body with a fresh idempotency key. */
+function checkoutPayload(array $lines, array $overrides = []): array
+{
+    return [
+        'items' => $lines,
+        'payment_method' => SimulatedPaymentGateway::SUCCESS,
+        'idempotency_key' => (string) Str::uuid(),
+        ...$overrides,
+    ];
 }

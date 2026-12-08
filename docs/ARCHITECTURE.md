@@ -93,14 +93,14 @@ Relations: a product has many offers; a seller has many offers; an offer has man
 | GET | `/api/products` | – | ✅ built. Store list. Query: `q`, `category`, `platform` (comma list), `region` (comma list), `min_price_cents`, `max_price_cents`, `in_stock=1`, `sort` (relevance, popular, price_asc, price_desc, newest, discount), `page`, `per_page` (max 48) |
 | GET | `/api/products/{slug}` | – | ✅ built. Product details plus in-stock seller offers (cheapest first, with stock and seller rating) |
 | GET | `/api/search/suggest?q=` | – | ✅ built. Up to 6 typo-tolerant suggestions (`q`: at least 2 characters) |
-| POST | `/api/cart/quote` | – | Recalculate the cart with current prices and stock |
+| POST | `/api/cart/quote` | – | ✅ built. Body `{items: [{offer_id, quantity}]}` (max 20 lines, quantity 1–5). Returns current prices, stock, a `problem` per line (`unavailable`, `sold_out`, `not_enough_stock`), the total and `can_checkout` |
 | POST | `/api/auth/register` | – | ✅ built. Create an account (`name`, `email`, `password`, `password_confirmation`); returns `{user, token}`, 201. Max 10 per minute per IP |
 | POST | `/api/auth/login` | – | ✅ built. Returns `{user, token}`. Max 5 tries per minute per email and 20 per IP, then 429 |
 | POST | `/api/auth/logout` | ✅ | ✅ built. Revokes only the token of this request (this device), 204 |
 | GET | `/api/auth/me` | ✅ | ✅ built. Current user `{id, name, email, created_at}` |
-| POST | `/api/checkout` | ✅ | Pay (simulated) and receive keys |
-| GET | `/api/orders` | ✅ | Own order history |
-| GET | `/api/orders/{id}` | ✅ | One order with its keys (owner only) |
+| POST | `/api/checkout` | ✅ | ✅ built. Body `{items: [{offer_id, quantity, unit_price_cents}], payment_method: simulated_success or simulated_decline, idempotency_key: UUID}`. Returns 201 for the paid order with keys, 200 for a repeated request (same order), 409 `out_of_stock`/`price_changed`/`offer_unavailable` with the fresh cart, 402 `payment_declined`. Max 10 per minute per user |
+| GET | `/api/orders` | ✅ | ✅ built. Own orders, newest first, 10 per page, **without** key codes |
+| GET | `/api/orders/{id}` | ✅ | ✅ built. One order **with** its keys; someone else's order → 404 |
 
 ## 4. Main flows — planned
 
@@ -138,17 +138,32 @@ Product::query()->withPricing()->search('strfall')->onPlatforms(['steam'])->sort
 - **Login errors** are identical for an unknown email and a wrong password.
 - **Rate limits** (`AppServiceProvider::configureRateLimits`): login 5/min per email and 20/min per IP; register 10/min per IP. The counters are kept in the cache (the `cache` database table in production).
 
-### 4.3 Checkout and key delivery (one database transaction)
-1. Validate the input: 1–20 items, quantity 1–5 each.
-2. Same idempotency key as an earlier request → return the earlier order (protects against double clicks).
-3. Load prices from the database. Prices sent by the browser are never trusted.
-4. Lock the needed keys with `SELECT … FOR UPDATE SKIP LOCKED` so two buyers can't get the same key.
-5. Not enough keys → `409 Out of stock`. The price changed since the cart was loaded → `409`. Nothing is saved.
-6. Charge through the `PaymentGateway` interface (simulated now, Stripe-ready).
-7. Success → mark the keys as sold, link them to the order items, save the order as `paid`, and return it with the keys.
-8. Declined → roll everything back; the keys stay available.
+### 4.3 Checkout and key delivery: built (Phase 5)
+Code: `app/Services/CheckoutService.php`. Everything runs in **one database transaction**, so it's all-or-nothing.
 
-Trade-off: with a real payment provider you would not hold database locks while waiting for its answer. You would reserve keys → pay → confirm. A simulated payment is instant, so one transaction is fine here.
+1. **Repeated request?** If this user already has an order with this `idempotency_key`, return it (200). Nothing is charged again.
+2. **Create the order first** (`pending`). This claims the idempotency key: a parallel duplicate request now waits on the unique index `(user_id, idempotency_key)`, fails when the first commits, and gets the first order back.
+3. **For each cart line:**
+   - load the offer and its price **from the database**;
+   - inactive or missing offer → 409 `offer_unavailable`;
+   - the price the buyer saw differs → 409 `price_changed` (the browser's price is only compared, never charged);
+   - lock the keys with `SELECT … FOR UPDATE SKIP LOCKED LIMIT quantity`; too few keys → 409 `out_of_stock`.
+4. **Charge** the database total through the `PaymentGateway` interface. The simulated gateway is bound in `AppServiceProvider`, and the outcome is chosen by the `payment_method` button. Declined → 402, rollback, keys stay available.
+5. **Deliver:**
+   - create the order items, with a snapshot of title, seller and price;
+   - mark the locked keys `sold` with `order_item_id` and `sold_at`;
+   - set the order to `paid` with the payment reference.
+6. **After commit:** increase the product's `sold_count` and the seller's `sales_count`. These are statistics, kept outside the transaction so parallel checkouts don't wait on shared product rows.
+
+**Verified with real parallel requests** (local server with 8 workers):
+- 8 buyers racing for 3 keys: exactly 3 × 201 and 5 × 409, with 3 different keys;
+- 5 identical requests at once: 1 × 201 and 4 × 200, 1 order, 1 key;
+- a duplicate held open inside a transaction: all duplicates got the existing order;
+- two `psql` sessions show `SKIP LOCKED` handing out the next key without waiting.
+
+**Trade-off:** with a real payment provider you would not hold database locks while waiting for its answer. You would reserve keys → pay → confirm (for example with a webhook). The simulated payment is instant, so one transaction is fine here.
+
+**Order access:** orders are always queried through `$request->user()->orders()`, so another user's order id gives 404. Key codes appear only in `GET /api/orders/{id}` and in the checkout answer.
 
 ## 5. Frontend — planned
 

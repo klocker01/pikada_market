@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Payments\PaymentGateway;
+use App\Payments\SimulatedPaymentGateway;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -16,7 +18,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // "When a class asks for a PaymentGateway, give it the simulated one."
+        // Switching to a real provider = changing this one line.
+        $this->app->bind(PaymentGateway::class, SimulatedPaymentGateway::class);
     }
 
     /**
@@ -48,6 +52,11 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by('login-email:'.self::emailOf($request)),
             Limit::perMinute(20)->by('login-ip:'.$request->ip()),
         ]);
+
+        // Checkout: 10 attempts per minute per user. Together with the cart
+        // limits (20 lines x 5 keys) this stops a script from emptying the
+        // stock in seconds.
+        RateLimiter::for('checkout', fn (Request $request) => Limit::perMinute(10)->by('checkout-user:'.$request->user()?->id));
 
         // Registration: 10 new accounts per minute per IP.
         RateLimiter::for('register', fn (Request $request) => Limit::perMinute(10)->by('register-ip:'.$request->ip()));

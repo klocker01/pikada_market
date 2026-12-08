@@ -10,9 +10,12 @@
 */
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CartQuoteController;
 use App\Http\Controllers\Api\CatalogFilterController;
+use App\Http\Controllers\Api\CheckoutController;
 use App\Http\Controllers\Api\CoverController;
 use App\Http\Controllers\Api\HealthController;
+use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\SearchSuggestionController;
 use Illuminate\Support\Facades\Route;
@@ -39,4 +42,14 @@ Route::prefix('auth')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
     });
+});
+
+// Cart, checkout and orders.
+Route::post('/cart/quote', CartQuoteController::class);
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/checkout', CheckoutController::class)->middleware('throttle:checkout');
+    Route::get('/orders', [OrderController::class, 'index']);
+    // whereNumber: "/orders/abc" is a 404, not a database error.
+    Route::get('/orders/{id}', [OrderController::class, 'show'])->whereNumber('id');
 });

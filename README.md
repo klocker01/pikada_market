@@ -125,7 +125,17 @@ cd backend && ./vendor/bin/pest
 
 Backend tests run against the separate `pikada_market_test` PostgreSQL database (not SQLite), because the app uses Postgres-only features (`pg_trgm` search, row locks). Each test runs inside a transaction that is rolled back afterwards.
 
-Current coverage (54 tests):
+Current coverage (89 tests):
+- **checkout and key delivery:**
+  - the database price is charged and exactly the paid keys are delivered;
+  - multi-item orders; no key ever goes to two buyers;
+  - order snapshots and sales counters;
+  - tampered prices are refused without charging;
+  - all-or-nothing on missing stock, inactive offers and declined payments;
+  - double submit returns the same order; idempotency is per user and backed by a database constraint;
+  - login required, invalid input, rate limit;
+- **orders:** only your own orders; keys only on the order page; another user's order → 404 (IDOR); unknown ids;
+- **cart quote:** current prices, problems per line, totals, validation;
 - **login and registration:** working tokens, hashed passwords, email normalization, duplicates, validation, identical login errors, brute-force lockout (429), demo account, JSON 401 on protected routes, per-device logout, 7-day expiry, tokens stored hashed;
 - **store list:** prices, sold-out handling, every filter and sort, paging, invalid input;
 - **typo-tolerant search:** typos, partial names, word order, no false matches, `%`/`_` escaping, suggestions;
@@ -133,7 +143,7 @@ Current coverage (54 tests):
 - **demo data:** complete catalog, encrypted keys, no duplicates, demo account;
 - **cover generator.**
 
-Planned: checkout (success, out of stock, declined payment, double submit, price tampering), key delivery and access rules, search.
+Parallel-request behaviour (two buyers racing for the last key, double-clicked "Pay") was also checked by hand against a multi-worker server. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#43-checkout-and-key-delivery-built-phase-5).
 
 ## Deployment
 

@@ -1,18 +1,15 @@
 # Project status
 
 > Living document: where the project stands right now. Updated after every phase. Outdated information is **removed**, not kept.
-> **Last updated:** 2026-12-09 (Phase 4)
+> **Last updated:** 2026-12-09 (Phase 5)
 
 ## Current state
 
 - **Live:** frontend https://pikada-market.vercel.app (connected to the API), backend https://pikada-market-api.onrender.com/api/health.
-- **Phase 3 done:** store API (list with search, filters, sorting and paging; product page; suggestions; filter options), typo-tolerant search tuned on real data.
-- **Phase 4 done:**
-  - auth API: register, login, me, logout with Sanctum Bearer tokens;
-  - tokens hashed and expiring after 7 days;
-  - rate limits against password guessing.
+- **Backend done:** store and search (Phase 3), accounts (Phase 4), and now **checkout, key delivery and order history (Phase 5)**.
+- **Next:** the homepage block endpoints (Phase 6), then the frontend.
 - Demo account `demo@pikada.test` / `demo12345`.
-- 54 tests pass.
+- 89 tests pass.
 
 ## Timeline
 
@@ -29,7 +26,7 @@
 | 2 | Database schema + fictive seed data | ✅ done |
 | 3 | Catalog & search API (+ tests) | ✅ done |
 | 4 | Auth API (+ tests) | ✅ done |
-| 5 | Checkout, keys, orders API (+ tests) | ⬜ |
+| 5 | Checkout, keys, orders API (+ tests) | ✅ done |
 | 6 | Homepage block endpoints | ⬜ |
 | 7 | Frontend design system + layout (header, nav, footer, demo bar, phone menu, search overlay) | ⬜ |
 | 8 | Frontend: homepage, store, product page | ⬜ |
@@ -61,6 +58,14 @@
 | 2026-12-08 | `fakerphp/faker` moved from dev to production dependencies | The production server runs the seeder, which uses Faker; Docker installs without dev packages |
 | 2026-12-08 | Product covers are generated as SVG by `GET /api/covers/{slug}.svg` (no image files) | No copyrighted art, no files to store; strict CSP header so the SVG can't run scripts |
 | 2026-12-08 | Sessions default to the `array` driver (no stored sessions); app name defaults to "Pikada Market" | The API is stateless (Bearer tokens), so no DB write on every request; fewer Render variables needed |
+| 2026-12-09 | Checkout = one transaction: order created first (claims the idempotency key), keys locked with `FOR UPDATE SKIP LOCKED`, payment, delivery | All-or-nothing; no key is sold twice; a double click never charges twice. Verified with real parallel requests |
+| 2026-12-09 | The browser sends the price it saw, but the server only compares it (409 `price_changed`) and charges database prices | Buyers never pay a price they didn't see, and nobody can set their own price |
+| 2026-12-09 | Errors: 409 (stock, price, offer) with the fresh cart, 402 for a declined payment | The frontend can show exactly what changed without another request |
+| 2026-12-09 | Payments behind a `PaymentGateway` interface; the simulated gateway's outcome is picked by the buyer (`simulated_success` / `simulated_decline`) | Like Stripe test cards; a real provider would only change one binding |
+| 2026-12-09 | Another user's order → 404, not 403; key codes only on the order page and in the checkout answer | Doesn't confirm that the order exists; keys are exposed as rarely as possible |
+| 2026-12-09 | Cart limits 20 lines × 5 keys; checkout 10 per minute per user | Limits how fast one account can empty the stock |
+| 2026-12-09 | Sales counters (`sold_count`, `sales_count`) updated after the transaction | Statistics, not money; keeps parallel checkouts from waiting on the same product rows |
+| 2026-12-09 | Expired login tokens deleted on every server start (`sanctum:prune-expired` in `start.sh`, non-fatal) | Render's free plan has no scheduled jobs |
 | 2026-12-09 | Login tokens expire after 7 days; logout revokes only the current device's token | A stolen token stops working by itself; logging out on one device doesn't log out the others |
 | 2026-12-09 | Login rate limit: 5/min per email plus 20/min per IP; registration 10/min per IP | Per-email limits protect one account even if the attacker switches IPs; the per-IP limit slows down trying many accounts |
 | 2026-12-09 | Same error for unknown email and wrong password; emails stored lowercase | The login form doesn't reveal who has an account; "Jane@x.com" and "jane@x.com" can't become two accounts |
@@ -79,6 +84,7 @@
 |---|---|---|
 | 2026-12-08 | The log export removed full email addresses, but the part before "@" still showed up inside a shell command in the logs. Caught before pushing. | The script now reads the owner's email from `git config` at runtime and removes both the full address and the part before "@". The commit was amended before any push. |
 | 2026-12-08 | After this repo got its own git email, the export script would have read only that address and stopped hiding the owner's real email. | The script now reads the email from every git config level (system, global, repo) and skips GitHub no-reply addresses. |
+| 2026-12-09 | Race tests against my local database left test users, products and orders in it. | Rebuilt the local database from the seeder (`migrate:fresh --seed`; the data is deterministic). The automated tests use a separate test database and clean up by themselves. |
 | 2026-12-09 | A request to a protected route without an `Accept: application/json` header crashed with 500 "Route [login] not defined": Laravel tried to redirect the guest to a web login page that this API doesn't have. Found by probing before writing the auth code. | `redirectGuestsTo(fn () => null)` in `bootstrap/app.php`: guests always get JSON 401. A test covers it. |
 | 2026-12-09 | Search: the first version (whole phrase, threshold 0.4) returned 48 results for "starfall steam" and 57 for "star", because "star"/"steam" share their start. Caught by manual testing on real data and by a failing test. | Matching per word with strict word similarity ≥ 0.25, a threshold chosen from measured scores ("star" now 12 results). Tests guard against false matches. |
 | 2026-12-08 | Product covers: long names overflowed the picture (font too big). Found by rendering sample covers in headless Chrome. | The font size now adapts to the longest line, so the text always fits. |
@@ -87,14 +93,15 @@
 
 ## Known issues / risks
 
-- **Public demo account:** anyone can log in with it and see its orders (fake keys only). A script could also buy up stock through open registration. Mitigation planned: rate limits and quantity limits on checkout (Phase 5).
+- **Public demo account:** anyone can log in with it and see its orders (fake keys only).
+- **Stock can run out:** checkouts are limited (10 per minute per user, 100 keys per order), but many accounts could still empty the demo stock over time, and the seeder only fills an empty database. See "Ideas" for a restock option.
 - **Registration reveals whether an email is registered** ("email already taken"). Almost every site does this; hiding it would need email verification. For the same reason we don't equalize login response *timing* (unknown emails skip the password hash check, so they answer slightly faster).
-- **Expired tokens stay in the database** until removed with `php artisan sanctum:prune-expired`. Render's free plan has no scheduled jobs. Small impact (one short row per login). Possible fix: run the prune command in `start.sh` on each boot.
 - **Render's free server sleeps** after 15 min without visitors, and the first request then takes about 1 minute. The frontend shows a "waking up" message (built). A keep-alive pinger is optional.
 - **The Docker image can't be built locally** (Docker isn't installed), so the first real build happens on Render. If it fails, Render's build log shows why.
 
 ## Ideas waiting for a decision
 
+- **Automatic restock for the demo:** on server start, top up offers that have fewer than N keys, so the shop never looks empty.
 - "Trending searches" list in the search overlay (Eneba has it). Could come from a backend endpoint.
 
 

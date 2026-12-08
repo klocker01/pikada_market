@@ -373,3 +373,118 @@ In `localStorage`. The trade-off:
 
 ### Tests added (15, total 54)
 Register (token works, password hashed and never returned, email lowercased, duplicates in any case, 5 invalid inputs), login (case-insensitive email, identical errors, lockout after 5 tries plus unlock after a minute, demo account), protected routes (no token, fake token, no Accept header → JSON 401), logout of only the current device, 7-day expiry (with `travel()` time travel), token stored as SHA-256.
+
+### Practice questions (Phase 4)
+
+**Q1. Tokens are hashed with SHA-256, passwords with bcrypt. Why not the same for both?**
+First a correction: a hash **can't be decrypted**. Hashing is one-way; encryption is two-way. We *encrypt* license keys because we must show them to the buyer later. We *hash* passwords and tokens because we only need to check them.
+- **Passwords are chosen by humans,** so they are short and guessable ("summer2024"). If the hashes leak, an attacker tries billions of guesses. bcrypt is **deliberately slow** (about 0.1 s per try), which makes that impractical.
+- **Tokens are 40 random characters** (about 238 bits). They can't be guessed, even with a fast hash. Tokens are checked on **every** API request, so a slow hash would add about 0.1 s to every page load for nothing.
+
+**Q2. Why is the login limit counted per email, not only per IP?**
+- To guess one account's password, the attacker must send **that account's email** every time. They can't change it, but they can easily rotate IPs (proxies, botnets). So the per-email limit protects each account however many IPs are used.
+- The **per-IP limit** covers the opposite attack: one machine trying a common password on many accounts ("password spraying").
+- **Trade-off:** someone can lock a victim out by failing 5 times on purpose. That's why the lockout lasts only 1 minute.
+
+**Q3. Status codes: wrong password, missing token, too many tries, registration.**
+The classes are: 2xx success, 3xx redirect, 4xx client mistake, 5xx server error.
+| Situation | Code | Why |
+|---|---|---|
+| Registration | **201 Created** | Something new was created (the account) |
+| Wrong password | **422 Unprocessable Content** | The request was understood, but the data is wrong. Same shape as other form errors, so the frontend shows it under the field. (Some APIs use 401 here; both are defensible.) |
+| Missing or invalid token | **401 Unauthorized** | Really means "unauthenticated": we don't know who you are, so log in |
+| (compare) Not allowed | **403 Forbidden** | We know who you are, but you may not do this |
+| 6th login in a minute | **429 Too Many Requests** | Rate limit, with a `Retry-After` header that says when to try again |
+
+---
+
+## Phase 5 — Checkout, key delivery, orders
+
+### Endpoints
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `POST /api/cart/quote` | – | Fresh prices and stock for the cart in localStorage |
+| `POST /api/checkout` | token | Pay (simulated) and receive keys |
+| `GET /api/orders` | token | My orders (no keys) |
+| `GET /api/orders/{id}` | token | One of my orders, with keys |
+
+### The checkout in Laravel and Django
+```php
+// Laravel: CheckoutService (shortened)
+DB::transaction(function () use ($user, $lines, ...) {
+    $order = $user->orders()->create(['status' => 'pending', 'idempotency_key' => $key, ...]);
+    foreach ($lines as $line) {
+        $offer = $offers->get($line['offer_id']);                       // price from the DATABASE
+        if ($offer->price_cents !== $line['unit_price_cents']) throw CheckoutException::priceChanged(...);
+        $keys = LicenseKey::where('offer_id', $offer->id)->where('status', 'available')
+            ->orderBy('id')->limit($line['quantity'])
+            ->lock('for update skip locked')->get(['id']);
+        if ($keys->count() < $line['quantity']) throw CheckoutException::outOfStock(...);
+    }
+    $payment = $this->payments->charge($total, 'EUR', $paymentMethod, ...);
+    if (! $payment->successful) throw CheckoutException::paymentDeclined(...);   // -> ROLLBACK
+    // create order items, mark keys sold, order -> paid
+});
+```
+```python
+# Django equivalent
+with transaction.atomic():
+    order = Order.objects.create(user=user, status="pending", idempotency_key=key, total_cents=0)
+    for line in lines:
+        offer = offers[line["offer_id"]]
+        if offer.price_cents != line["unit_price_cents"]:
+            raise CheckoutError("price_changed")
+        keys = list(LicenseKey.objects.select_for_update(skip_locked=True)
+                    .filter(offer=offer, status="available").order_by("id")[: line["quantity"]])
+        if len(keys) < line["quantity"]:
+            raise CheckoutError("out_of_stock")
+    result = payment_gateway.charge(total, "EUR", payment_method)
+    if not result.successful:
+        raise CheckoutError("payment_declined")      # exception -> atomic() rolls back
+    ...
+```
+| Laravel | Django |
+|---|---|
+| `DB::transaction(fn () => ...)` | `with transaction.atomic():` |
+| `->lock('for update skip locked')` | `.select_for_update(skip_locked=True)` |
+| `UniqueConstraintViolationException` | `IntegrityError` |
+| Service container injects `PaymentGateway` | A backend class chosen in settings (`EMAIL_BACKEND` style) |
+| `$request->user()->orders()->findOrFail($id)` | `get_object_or_404(Order, pk=id, user=request.user)` |
+
+### The four protections (explain these in the interview)
+1. **All-or-nothing (transaction).** A problem anywhere throws an exception. The database then undoes the order, the items and the key changes. A declined payment leaves the keys available.
+2. **No key sold twice (`FOR UPDATE SKIP LOCKED`).**
+   - `FOR UPDATE`: the selected keys are locked until our transaction ends.
+   - `SKIP LOCKED`: a parallel checkout skips them and takes the next free keys immediately, without waiting.
+   - With only `FOR UPDATE`, the second buyer would wait and then find the key already sold, so they could get "out of stock" while other keys were free.
+3. **Prices from the server.** The browser sends the price it showed only so we can detect changes (409 `price_changed`). We charge database prices, so editing the request to 1 cent only gets you a 409.
+4. **Double submit (idempotency key).**
+   - The frontend creates a UUID per checkout attempt.
+   - A repeated request with the same UUID gets the same order back (200).
+   - Two requests at the *same moment* are stopped by the database's unique index `(user_id, idempotency_key)`. That's why the order row is created *first*, before any key is touched.
+
+### Proof with real parallel requests (not only unit tests)
+Tests send one request at a time, so I also ran a local server with 8 workers:
+| Scenario | Result |
+|---|---|
+| 8 buyers, 1 key each, only 3 keys | 3 × 201 and 5 × 409; 3 different keys |
+| The same request 5 times at once | 1 × 201 and 4 × 200; 1 order; 1 key sold |
+| A duplicate arrives while the first transaction is still open | all wait on the unique index, then get the existing order |
+| Two `psql` sessions | B got the next key while A held the first: no waiting |
+
+### Other decisions
+- **HTTP codes:**
+  - 201 new order, 200 repeated request;
+  - **409 Conflict:** the request is fine, but the current state (stock or price) conflicts with it;
+  - **402 Payment Required:** declined.
+  - The 409 answer includes the fresh cart, so the frontend can update without another call.
+- **Another user's order → 404, not 403**, so we don't even confirm that it exists. This blocks **IDOR** (Insecure Direct Object Reference): reading someone else's keys by changing the id in the URL.
+- **Snapshots:** order items copy the title, seller and price. Later price changes don't rewrite history.
+- **Keys exposed as rarely as possible:** only in the checkout answer and on the single order page. Never in lists, the cart or product pages.
+- **Limits:** 20 lines × 5 keys per order and 10 checkouts per minute per user, so nobody can empty the stock in seconds.
+- **Trade-off to mention:** with a real payment provider you wouldn't hold locks while waiting for it. You'd *reserve keys → redirect to pay → confirm through a webhook*, and release reservations after a timeout.
+
+### Tests added (35, total 89)
+- **Checkout:** correct charge and delivery, multi-item, no shared keys, snapshot, sales counters, gateway receives the server total, tampered price refused without charging, out of stock, one bad line cancels all, inactive/unknown offer, declined payment, double submit, per-user idempotency, database constraint, login required, 6 invalid inputs, rate limit.
+- **Orders:** own orders only (newest first, no keys in the list), keys on the order page, IDOR → 404, login required, unknown or non-numeric id → 404.
+- **Cart quote:** prices and totals, every problem type, empty cart, 5 invalid inputs.

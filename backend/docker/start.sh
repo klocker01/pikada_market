@@ -32,6 +32,11 @@ php artisan migrate --force
 # so restarts never duplicate data (see database/seeders/DatabaseSeeder.php).
 php artisan db:seed --force
 
+# Delete login tokens that expired more than 24 hours ago. Render's free plan
+# has no scheduled jobs, so we clean up on every start instead. A failure here
+# must not stop the website, so it only prints a warning.
+php artisan sanctum:prune-expired --hours=24 || echo "WARNING: could not prune expired tokens" >&2
+
 # Start Apache in the foreground ("exec" makes it the main process,
 # so it receives Render's stop signals directly).
 exec apache2-foreground
