@@ -18,7 +18,9 @@ return [
     |
     */
 
-    'driver' => env('SESSION_DRIVER', 'database'),
+    // "array" = no stored sessions. The API is stateless: logins use Bearer
+    // tokens, so we never need server-side sessions (and no DB write per request).
+    'driver' => env('SESSION_DRIVER', 'array'),
 
     /*
     |--------------------------------------------------------------------------
