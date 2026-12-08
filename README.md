@@ -92,7 +92,7 @@ cd backend
 composer install
 cp .env.example .env
 php artisan key:generate
-php artisan migrate
+php artisan migrate --seed   # tables + fictional demo catalog
 php artisan serve            # → http://localhost:8000/api/health
 ```
 
@@ -105,6 +105,14 @@ cp .env.example .env.local   # VITE_API_URL=http://localhost:8000
 npm run dev                  # → http://localhost:5173
 ```
 
+## Demo data
+
+All data is fictional and created by seeders: about 125 products (games, DLC, gift cards, in-game currency, software), 8 sellers, about 430 offers and 2,700 fake keys (`PIKA-XXXX-XXXX-XXXX`). The server seeds an empty database automatically on start. Locally, rebuild everything with:
+
+```bash
+cd backend && php artisan migrate:fresh --seed
+```
+
 ## Tests
 
 ```bash
@@ -113,7 +121,7 @@ cd backend && ./vendor/bin/pest
 
 Backend tests run against the separate `pikada_market_test` PostgreSQL database (not SQLite), because the app uses Postgres-only features (`pg_trgm` search, row locks). Each test runs inside a transaction that is rolled back afterwards.
 
-Current coverage: health endpoint. Planned: registration and login, checkout (success, out of stock, declined payment, double submit, price tampering), key delivery and access rules, search.
+Current coverage: health endpoint, demo data seeder (complete catalog, encrypted keys, no duplicates on re-run), product cover generator (including XSS-safe escaping). Planned: registration and login, checkout (success, out of stock, declined payment, double submit, price tampering), key delivery and access rules, search.
 
 ## Deployment
 

@@ -85,3 +85,91 @@ Python example: `COPY requirements.txt .` → `RUN pip install -r requirements.t
 CORS = Cross-Origin Resource Sharing. An *origin* is scheme + domain + port, e.g. `https://pikada-market.vercel.app`. By default a browser does not let JavaScript from one origin read responses from another origin. The server can allow it by sending an `Access-Control-Allow-Origin` header.
 Our `config/cors.php` allows only the origins in `FRONTEND_URL` (our Vercel site, plus localhost for development), only on `/api/*` paths, and without cookies (we use Bearer tokens).
 Note: CORS is enforced by **browsers**. It does not stop tools like `curl` or other servers, so it is not a replacement for authentication.
+
+---
+
+## Phase 2 — Database, models and demo data
+
+### Big picture
+- **Tables:**
+  - catalog: `categories`, `platforms`, `regions`, `products`;
+  - marketplace: `sellers`, `offers` (seller + product + price);
+  - stock: `license_keys`, linked to offers;
+  - purchases: `orders`, `order_items`;
+  - homepage: `home_sections`, `banners`.
+- **Product = one platform + region version** ("Starfall Odyssey Steam Key GLOBAL"). Prices live in `offers`, because each seller sets its own price.
+- **Stock = the number of `available` keys** of an offer. There is no stock column that could get out of sync.
+
+### Migration: Laravel vs Django
+In Django you describe fields on the model, and `makemigrations` writes the migration. In Laravel you write the migration (the table) yourself, and the model only adds behaviour.
+
+```php
+// Laravel: database/migrations/..._create_sellers_and_offers_tables.php
+Schema::create('offers', function (Blueprint $table) {
+    $table->id();
+    $table->foreignId('product_id')->constrained()->cascadeOnDelete();
+    $table->foreignId('seller_id')->constrained()->cascadeOnDelete();
+    $table->unsignedInteger('price_cents');
+    $table->boolean('is_active')->default(true);
+    $table->timestamps();
+    $table->unique(['product_id', 'seller_id']);
+});
+```
+```python
+# Django equivalent
+class Offer(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="offers")
+    seller = models.ForeignKey(Seller, on_delete=models.CASCADE, related_name="offers")
+    price_cents = models.PositiveIntegerField()
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["product", "seller"], name="one_offer_per_seller")]
+```
+
+### Model relations: Laravel vs Django
+```php
+// Laravel: app/Models/Offer.php
+public function product(): BelongsTo { return $this->belongsTo(Product::class); }      // Django: ForeignKey
+public function licenseKeys(): HasMany { return $this->hasMany(LicenseKey::class); }   // Django: reverse FK (related_name)
+public function availableKeys(): HasMany {
+    return $this->licenseKeys()->where('status', KeyStatus::Available);
+}
+// usage: $offer->availableKeys()->count()
+```
+```python
+# Django equivalent
+offer.product
+offer.license_keys.all()
+offer.license_keys.filter(status=KeyStatus.AVAILABLE).count()
+```
+
+| Laravel | Django |
+|---|---|
+| `#[Fillable([...])]`: which fields `create([...])` may set | `fields = [...]` of a ModelForm / serializer |
+| `casts()`: `'release_date' => 'date'`, `'settings' => 'array'` | field types: `DateField`, `JSONField` |
+| `'code' => 'encrypted'` cast | an encrypted field package (e.g. django-fernet-fields) |
+| `#[Hidden(['code'])]`: never in automatic JSON | leaving the field out of the serializer |
+| PHP `enum KeyStatus: string` | `class KeyStatus(models.TextChoices)` |
+| Factory: `Product::factory()->create()` | factory_boy `ProductFactory()` |
+| Seeder + `php artisan db:seed` | management command / `loaddata` fixtures |
+| Route model binding `{product:slug}` | `get_object_or_404(Product, slug=slug)` |
+
+### Security points to mention
+- **Keys are encrypted** in the database with the `APP_KEY`. A stolen database dump has no usable keys. Trade-off: if `APP_KEY` changes, existing keys can't be decrypted anymore.
+- **`#[Hidden]`** keeps the key code out of any JSON by default. It is only shown where we add it on purpose (the buyer's own order, Phase 5).
+- **SVG covers:**
+  - All text is escaped (`&` → `&amp;`, `<` → `&lt;`), so a product name can't inject code.
+  - A `Content-Security-Policy` header blocks scripts even if someone opens the SVG directly.
+
+### Why the seeder is built this way
+- **Fixed random seed** (`$faker->seed(2026)`): local, test and production databases get the same catalog. Like `random.seed(2026)` in Python.
+- **Idempotent:** the server runs `db:seed` on every start. If products already exist, it does nothing.
+- **One transaction:** if seeding fails halfway, everything is rolled back, so no half-filled catalog is left. Django equivalent: `with transaction.atomic():`.
+- **Batch insert for keys:** about 2,700 keys go in as 6 `INSERT`s of 500 rows, not 2,700 separate ones. Batch inserts skip the model, so the code is encrypted by hand with `Crypt::encryptString()`, the same function the cast uses.
+- **Faker had to become a production dependency.** Docker installs without dev packages, and the server runs the seeder. Same idea as a package that is only in `requirements-dev.txt` while production code imports it.
+
+### Tests added (11 in total)
+- **Seeder:** the full catalog exists, every product has at least 2 offers, prices are positive, keys are encrypted in the database but readable through the model, and running the seeder twice doesn't duplicate data.
+- **Covers:** the SVG endpoint works with the right headers, unknown products return 404, special characters are escaped, long names are wrapped.

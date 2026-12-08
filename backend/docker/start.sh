@@ -28,6 +28,10 @@ php artisan route:cache
 # (Render's free plan has no separate "pre-deploy" step, so we do it here.)
 php artisan migrate --force
 
+# Fill the demo catalog. The seeder only runs on an empty database,
+# so restarts never duplicate data (see database/seeders/DatabaseSeeder.php).
+php artisan db:seed --force
+
 # Start Apache in the foreground ("exec" makes it the main process,
 # so it receives Render's stop signals directly).
 exec apache2-foreground

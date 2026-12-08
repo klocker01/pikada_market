@@ -32,40 +32,61 @@
 | Pest | pytest |
 | TypeScript | JavaScript + type hints (like Python's `typing`) |
 
-## 2. Database — planned
+## 2. Database: built (Phase 2)
 
 ```
-users           id, name, email (unique), password (hashed), timestamps
-categories      id, name, slug, icon                 Games, Gift Cards, Software, Top-ups
-platforms       id, name, slug                       Steam, PlayStation, Xbox, Nintendo…
-regions         id, name, slug                       Global, Europe, North America…
-products        id, title, slug, description, category_id, platform_id, region_id,
+categories      id, name, slug, icon, position                Games, DLC & Add-ons, Gift Cards, In-Game Currency, Software
+platforms       id, name, slug                                Steam, PlayStation, Xbox, Nintendo, EA app, Ubisoft Connect, GOG, Epic Games, Battle.net, Windows
+regions         id, name, slug                                Global, Europe, North America, United Kingdom, Latin America
+products        id, name, title, slug, description, category_id, platform_id, region_id,
                 publisher, developer, release_date, cover_url, msrp_cents, sold_count
-sellers         id, name, slug, rating, sales_count
-offers          id, product_id, seller_id, price_cents, is_active      unique(product_id, seller_id)
-license_keys    id, offer_id, code (encrypted), status (available|sold), order_item_id, sold_at
-orders          id, user_id, status, total_cents, currency, idempotency_key, payment_ref, paid_at
-order_items     id, order_id, offer_id, product_title, seller_name, unit_price_cents, quantity
-home_sections   id, type, title, source_key, position, is_active, settings (json)
-banners         id, slot (main|side), title, subtitle, image_url, cta_text, link_url, position
-personal_access_tokens   (created by Laravel Sanctum)
+sellers         id, name, slug, rating (positive feedback %), sales_count
+offers          id, product_id, seller_id, price_cents, is_active          unique(product_id, seller_id)
+license_keys    id, offer_id, code (ENCRYPTED), status (available|sold), order_item_id, sold_at
+orders          id, user_id, status (pending|paid), total_cents, currency, idempotency_key,
+                payment_reference, paid_at                                 unique(user_id, idempotency_key)
+order_items     id, order_id, offer_id, product_id, product_title, seller_name, unit_price_cents, quantity
+home_sections   id, type, title, source, settings (json), position, is_active
+banners         id, slot (main|side), title, subtitle, cta_text, link_url, background_color, product_id, position, is_active
+users, personal_access_tokens (Sanctum), cache, jobs   (Laravel defaults)
 ```
 
-Relations: a product has many offers; a seller has many offers; an offer has many license keys; a user has many orders; an order has many order items; an order item has many license keys.
+Relations: a product has many offers; a seller has many offers; an offer has many license keys; a user has many orders; an order has many order items; an order item has many license keys (the delivered ones).
 
 **Why it looks like this**
-- **A product is one platform + region version** ("Starfall Odyssey – Steam – Europe"), like on Eneba. This keeps the platform and region filters simple.
+- **A product is one platform + region version.** "Starfall Odyssey Steam Key GLOBAL" and "Starfall Odyssey Xbox Key EUROPE" are separate products, like on Eneba. This keeps the platform and region filters simple.
+  - `name` is the base name, shown on the cover.
+  - `title` is the full listing title, used for search and lists.
 - **Money is stored as integer cents.** Floats give rounding errors (`0.1 + 0.2 != 0.3`).
-- **Stock is counted from unsold keys** instead of being a separate number that could get out of sync.
+- **Stock is counted from available keys**, not stored as a separate number that could get out of sync.
 - **Order items keep a copy** of the title, seller name and price, so old orders don't change when prices change.
-- **Keys are encrypted at rest** with Laravel's `encrypted` cast.
-- **Indexes:** a GIN trigram index on `products.title` (search), `(offer_id, status)` on `license_keys` (fast stock checks), and indexes on foreign keys.
+- **Keys are encrypted at rest** with Laravel's `encrypted` cast (AES-256 with the `APP_KEY`). They are also `#[Hidden]` from automatic JSON output.
+- **Indexes:**
+  - GIN trigram index on `products.title` (fast typo-tolerant search);
+  - `(offer_id, status)` on `license_keys` (stock checks);
+  - indexes on the filter and sort columns, because PostgreSQL doesn't index foreign keys automatically.
+- **`unique(user_id, idempotency_key)`**: the database itself prevents a double-clicked checkout from creating two orders.
 
-## 3. API endpoints — planned
+### Demo data (seeders)
+- `database/seeders/data/catalog.php` holds only data: 30 fictional games, 10 DLCs, 9 gift cards, 8 in-game currency packs, 6 software products and 8 sellers.
+- `CatalogSeeder` turns that data into about 125 products, 430 offers (2–5 sellers per product) and 2,700 keys.
+  - Each seller's price is 0–25% above the cheapest one.
+  - About 10% of offers are sold out.
+- A **fixed random seed** gives every machine the same catalog.
+- `HomepageSeeder` creates 6 homepage sections and 5 banners.
+- `DatabaseSeeder` is **idempotent**: it only fills an empty database, inside one transaction. The server runs it at every start.
+- Keys look like `PIKA-7KQ2-M9XD-3HTR`, so they are clearly fake.
+
+### Product covers
+- `GET /api/covers/{slug}.svg` draws a cover from the product name, the platform and a hash of the slug (`app/Support/CoverArt.php`). There are no image files and no copyrighted art.
+- The response is cached by browsers for 7 days and sent with a strict `Content-Security-Policy`, so the SVG can't run scripts.
+
+## 3. API endpoints
 
 | Method | URL | Auth | Purpose |
 |---|---|---|---|
-| GET | `/api/health` | – | Health check; also wakes the sleeping free server |
+| GET | `/api/health` | – | ✅ built. Health check; also wakes the sleeping free server |
+| GET | `/api/covers/{slug}.svg` | – | ✅ built. Generated product cover picture |
 | GET | `/api/home` | – | Homepage layout: ordered list of blocks |
 | GET | `/api/home/blocks/{key}` | – | Data for one block: `banners`, `bestsellers`, `deals`, `new-releases`, `categories` |
 | GET | `/api/catalog/filters` | – | Filter options (platforms, regions, categories, price range) |
