@@ -1,0 +1,107 @@
+# Pikada Market
+
+> ⚠️ **Demo project for the Eneba internship assessment.**
+> Not affiliated with Eneba. No real payments. All games, sellers and keys are fictional.
+
+Pikada Market is a marketplace for digital game keys, styled like eneba.com. Visitors browse a catalog, compare offers from different sellers, buy with a simulated payment and receive a (fake) digital key.
+
+**Status:** work in progress. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for where the project stands.
+
+---
+
+## Features
+
+| Part | What it does |
+|---|---|
+| **Store** | Catalog of all products, with filters (category, platform, region, price, in stock), sorting, paging and search. Filters are kept in the URL. |
+| **Homepage** | Built from blocks (banners, best sellers, deals…). The backend decides which blocks are shown and in what order, and each block loads from its own endpoint. Nothing is hardcoded in the frontend. |
+| **Search** | Search bar on every page, with suggestions while typing. Handles typos and partial names using PostgreSQL `pg_trgm`. |
+| **Product page** | Product details and offers from several sellers, sorted by price, with the cheapest offer highlighted. |
+| **Checkout** | Cart → simulated payment → the buyer receives the digital key(s). Safe against double clicks and two people buying the last key at the same moment. |
+| **Authentication** | Register, log in, log out. Checkout and order history need login. |
+| **Styling** | Eneba-like look (colors, typography, spacing, components), responsive from 320 px phones to desktop. |
+
+## Tech stack
+
+| Layer | Technology | Hosting (free tier) |
+|---|---|---|
+| Frontend | React + TypeScript + Vite, React Router, TanStack Query, CSS Modules | Vercel |
+| Backend | PHP 8.5, Laravel, Laravel Sanctum (API tokens), Pest (tests) | Render (Docker) |
+| Database | PostgreSQL with the `pg_trgm` extension | Neon |
+
+## Architecture
+
+```
+ Browser (React app on Vercel)
+      │  JSON over HTTPS, login token in "Authorization: Bearer <token>"
+      ▼
+ Laravel API on Render ── routes → controllers → service classes → Eloquent models
+      │
+      ▼
+ PostgreSQL on Neon
+```
+
+```
+pikada_market/
+  backend/     Laravel REST API
+  frontend/    React + TypeScript + Vite single-page app
+  docs/        ARCHITECTURE.md, PROJECT_STATUS.md, INTERVIEW_NOTES.md, ai-logs/
+  scripts/     helper scripts (export of AI conversation logs)
+```
+
+The database schema, API endpoints and main flows are in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+### Key decisions
+
+- **Token login (Bearer) instead of cookies.** The frontend (`*.vercel.app`) and backend (`*.onrender.com`) are on different domains, and browsers block cookies between different sites.
+- **Neon instead of Render's database.** Render's free PostgreSQL expires after 30 days and is then deleted. Neon's free tier does not expire.
+- **Money stored as integer cents** (`1299` = €12.99), to avoid decimal rounding errors.
+- **Typo-tolerant search inside PostgreSQL (`pg_trgm`)** instead of a separate search service. One less service to host.
+
+## Why this scope
+
+The goal was to build the required parts **properly** in a few days, rather than many parts halfway.
+
+| Built in depth | Simplified on purpose (and why) |
+|---|---|
+| Checkout: one database transaction, row locking, prices always from the server, protection against double orders | **Simulated payment** with success/decline buttons and no card fields: no real money is allowed, and nobody types a real card into a public demo. A payment-gateway interface makes Stripe easy to add later. |
+| Key delivery: keys encrypted in the database, only the buyer can see them | **One database with separate service classes** per homepage block, not real microservices. Much easier to host and explain; each block still has its own endpoint, so it could become a service later. |
+| Typo-tolerant search with live suggestions | **Cart saved in the browser** (localStorage), not in the database. Guests can fill a cart; checkout still needs login. |
+| Store filters, sorting and paging kept in the URL | **No admin panel or seller dashboard.** Data comes from seed scripts. |
+| Homepage blocks controlled by the backend, each loading independently | **No emails** (verification, password reset, key delivery). Render's free plan also blocks email sending. |
+| Responsive Eneba-like design | **Only EUR and English.** No wishlist, reviews, cashback or language switcher. |
+| Automated tests for login, checkout and key delivery | **Generated product covers** instead of real game art (copyright). |
+
+## Local setup
+
+> This section grows as the project is built.
+
+**Requirements:** PHP 8.5 with the `pdo_pgsql` extension, Composer, PostgreSQL, Node.js 22+, Python 3 (only for the log export script).
+
+On Ubuntu:
+
+```bash
+sudo apt install -y php8.5-pgsql composer postgresql
+sudo -u postgres psql -c "CREATE ROLE pikada WITH LOGIN PASSWORD 'pikada' CREATEDB;"
+sudo -u postgres createdb -O pikada pikada_market
+sudo -u postgres createdb -O pikada pikada_market_test
+```
+
+Backend and frontend steps: _coming in Phase 1._
+
+## Tests
+
+_Coming with the backend phases._ Planned coverage: registration and login, checkout (success, out of stock, declined payment, double submit, price tampering), key delivery and access rules, search.
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Database schema, API endpoints, main flows |
+| [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | Current state, decisions, mistakes and fixes, next steps |
+| [docs/INTERVIEW_NOTES.md](docs/INTERVIEW_NOTES.md) | Simple-English explanations of every part, plus practice questions |
+| [docs/ai-logs/](docs/ai-logs/) | Full conversation with the AI assistant used to build this project |
+
+## AI usage
+
+This project was built with the help of Claude Code (an AI coding assistant). The whole conversation is saved in [docs/ai-logs/](docs/ai-logs/), exported with `python3 scripts/export_conversation.py`, which removes private data and secrets.
