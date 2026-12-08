@@ -9,6 +9,7 @@
 | it maps "HTTP method + URL" to the controller that handles it.
 */
 
+use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CatalogFilterController;
 use App\Http\Controllers\Api\CoverController;
 use App\Http\Controllers\Api\HealthController;
@@ -26,3 +27,16 @@ Route::get('/catalog/filters', CatalogFilterController::class);
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{slug}', [ProductController::class, 'show']);
 Route::get('/search/suggest', SearchSuggestionController::class);
+
+// Accounts. Login and registration are rate-limited (see AppServiceProvider).
+Route::prefix('auth')->group(function () {
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+
+    // "auth:sanctum" = only for requests with a valid Bearer token, else 401.
+    // Django equivalent: permission_classes = [IsAuthenticated]
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('/me', [AuthController::class, 'me']);
+        Route::post('/logout', [AuthController::class, 'logout']);
+    });
+});

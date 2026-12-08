@@ -1,17 +1,18 @@
 # Project status
 
 > Living document: where the project stands right now. Updated after every phase. Outdated information is **removed**, not kept.
-> **Last updated:** 2026-12-09 (Phase 3)
+> **Last updated:** 2026-12-09 (Phase 4)
 
 ## Current state
 
-- **Live:** frontend https://pikada-market.vercel.app (connected to the API, CORS fixed), backend https://pikada-market-api.onrender.com/api/health.
-- **Phase 3 done:**
-  - store API: list with search, filters, sorting and paging; product page with seller offers; search suggestions; filter options;
-  - typo-tolerant search tuned and verified on real data;
-  - Laravel strict mode in development and tests;
-  - demo account `demo@pikada.test` / `demo12345`.
-  - 39 tests pass.
+- **Live:** frontend https://pikada-market.vercel.app (connected to the API), backend https://pikada-market-api.onrender.com/api/health.
+- **Phase 3 done:** store API (list with search, filters, sorting and paging; product page; suggestions; filter options), typo-tolerant search tuned on real data.
+- **Phase 4 done:**
+  - auth API: register, login, me, logout with Sanctum Bearer tokens;
+  - tokens hashed and expiring after 7 days;
+  - rate limits against password guessing.
+- Demo account `demo@pikada.test` / `demo12345`.
+- 54 tests pass.
 
 ## Timeline
 
@@ -27,7 +28,7 @@
 | 1 | Skeletons + **first deploy**: Laravel `/api/health`, React page showing backend status, Dockerfile, Render + Neon + Vercel | ✅ done |
 | 2 | Database schema + fictive seed data | ✅ done |
 | 3 | Catalog & search API (+ tests) | ✅ done |
-| 4 | Auth API (+ tests) | ⬜ |
+| 4 | Auth API (+ tests) | ✅ done |
 | 5 | Checkout, keys, orders API (+ tests) | ⬜ |
 | 6 | Homepage block endpoints | ⬜ |
 | 7 | Frontend design system + layout (header, nav, footer, demo bar, phone menu, search overlay) | ⬜ |
@@ -60,6 +61,10 @@
 | 2026-12-08 | `fakerphp/faker` moved from dev to production dependencies | The production server runs the seeder, which uses Faker; Docker installs without dev packages |
 | 2026-12-08 | Product covers are generated as SVG by `GET /api/covers/{slug}.svg` (no image files) | No copyrighted art, no files to store; strict CSP header so the SVG can't run scripts |
 | 2026-12-08 | Sessions default to the `array` driver (no stored sessions); app name defaults to "Pikada Market" | The API is stateless (Bearer tokens), so no DB write on every request; fewer Render variables needed |
+| 2026-12-09 | Login tokens expire after 7 days; logout revokes only the current device's token | A stolen token stops working by itself; logging out on one device doesn't log out the others |
+| 2026-12-09 | Login rate limit: 5/min per email plus 20/min per IP; registration 10/min per IP | Per-email limits protect one account even if the attacker switches IPs; the per-IP limit slows down trying many accounts |
+| 2026-12-09 | Same error for unknown email and wrong password; emails stored lowercase | The login form doesn't reveal who has an account; "Jane@x.com" and "jane@x.com" can't become two accounts |
+| 2026-12-09 | Password rule: 8–72 characters, letters and numbers, confirmed | Simple but not trivial; 72 is bcrypt's maximum input length |
 | 2026-12-09 | Store queries in a custom query builder (`ProductBuilder`), like a Django custom QuerySet | One readable place for search, filters, sorting and prices; controllers stay short |
 | 2026-12-09 | Search matches every word separately; typo matching uses pg_trgm **strict** word similarity ≥ 0.25 | Measured: whole-phrase matching let "steam" match everything; non-strict similarity couldn't tell "star"→Steam (false) from "crwn"→Crown (typo) |
 | 2026-12-09 | Prices in the API and in query parameters are in cents (`min_price_cents`) | One unit everywhere; the frontend converts for display |
@@ -74,6 +79,7 @@
 |---|---|---|
 | 2026-12-08 | The log export removed full email addresses, but the part before "@" still showed up inside a shell command in the logs. Caught before pushing. | The script now reads the owner's email from `git config` at runtime and removes both the full address and the part before "@". The commit was amended before any push. |
 | 2026-12-08 | After this repo got its own git email, the export script would have read only that address and stopped hiding the owner's real email. | The script now reads the email from every git config level (system, global, repo) and skips GitHub no-reply addresses. |
+| 2026-12-09 | A request to a protected route without an `Accept: application/json` header crashed with 500 "Route [login] not defined": Laravel tried to redirect the guest to a web login page that this API doesn't have. Found by probing before writing the auth code. | `redirectGuestsTo(fn () => null)` in `bootstrap/app.php`: guests always get JSON 401. A test covers it. |
 | 2026-12-09 | Search: the first version (whole phrase, threshold 0.4) returned 48 results for "starfall steam" and 57 for "star", because "star"/"steam" share their start. Caught by manual testing on real data and by a failing test. | Matching per word with strict word similarity ≥ 0.25, a threshold chosen from measured scores ("star" now 12 results). Tests guard against false matches. |
 | 2026-12-08 | Product covers: long names overflowed the picture (font too big). Found by rendering sample covers in headless Chrome. | The font size now adapts to the longest line, so the text always fits. |
 | 2026-12-08 | The seeder would have crashed on Render, because Faker was a dev-only package and the Docker image installs without dev packages. Caught before deploy. | Faker moved to production dependencies; a production-style install (`composer install --no-dev`) + seed was tested locally. |
@@ -82,6 +88,8 @@
 ## Known issues / risks
 
 - **Public demo account:** anyone can log in with it and see its orders (fake keys only). A script could also buy up stock through open registration. Mitigation planned: rate limits and quantity limits on checkout (Phase 5).
+- **Registration reveals whether an email is registered** ("email already taken"). Almost every site does this; hiding it would need email verification. For the same reason we don't equalize login response *timing* (unknown emails skip the password hash check, so they answer slightly faster).
+- **Expired tokens stay in the database** until removed with `php artisan sanctum:prune-expired`. Render's free plan has no scheduled jobs. Small impact (one short row per login). Possible fix: run the prune command in `start.sh` on each boot.
 - **Render's free server sleeps** after 15 min without visitors, and the first request then takes about 1 minute. The frontend shows a "waking up" message (built). A keep-alive pinger is optional.
 - **The Docker image can't be built locally** (Docker isn't installed), so the first real build happens on Render. If it fails, Render's build log shows why.
 

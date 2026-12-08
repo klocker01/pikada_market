@@ -94,10 +94,10 @@ Relations: a product has many offers; a seller has many offers; an offer has man
 | GET | `/api/products/{slug}` | – | ✅ built. Product details plus in-stock seller offers (cheapest first, with stock and seller rating) |
 | GET | `/api/search/suggest?q=` | – | ✅ built. Up to 6 typo-tolerant suggestions (`q`: at least 2 characters) |
 | POST | `/api/cart/quote` | – | Recalculate the cart with current prices and stock |
-| POST | `/api/auth/register` | – | Create an account; returns a token |
-| POST | `/api/auth/login` | – | Log in (rate-limited); returns a token |
-| POST | `/api/auth/logout` | ✅ | Revoke the current token |
-| GET | `/api/auth/me` | ✅ | Current user |
+| POST | `/api/auth/register` | – | ✅ built. Create an account (`name`, `email`, `password`, `password_confirmation`); returns `{user, token}`, 201. Max 10 per minute per IP |
+| POST | `/api/auth/login` | – | ✅ built. Returns `{user, token}`. Max 5 tries per minute per email and 20 per IP, then 429 |
+| POST | `/api/auth/logout` | ✅ | ✅ built. Revokes only the token of this request (this device), 204 |
+| GET | `/api/auth/me` | ✅ | ✅ built. Current user `{id, name, email, created_at}` |
 | POST | `/api/checkout` | ✅ | Pay (simulated) and receive keys |
 | GET | `/api/orders` | ✅ | Own order history |
 | GET | `/api/orders/{id}` | ✅ | One order with its keys (owner only) |
@@ -129,6 +129,14 @@ Product::query()->withPricing()->search('strfall')->onPlatforms(['steam'])->sort
 - **Index:** `EXPLAIN` confirms that the GIN trigram index serves both `ILIKE` and `<<%`.
 - **Safety:** `%` and `_` in user input are escaped, so they are not LIKE wildcards. All values go in as bound parameters, never pasted into SQL.
 - The same search is used by the store (`/api/products?q=`) and the autocomplete (`/api/search/suggest`).
+
+### 4.2b Authentication: built (Phase 4)
+- **Laravel Sanctum API tokens.** Login returns a token such as `12|Xk9f…`, and the frontend sends it as `Authorization: Bearer 12|Xk9f…`. The `auth:sanctum` middleware protects routes; without a valid token the answer is always **JSON 401**, even without an `Accept: application/json` header.
+- **Tokens are stored hashed:** the database keeps only SHA-256 of the secret part, so a leaked table gives no working tokens. They expire after **7 days** (`SANCTUM_EXPIRATION`, in minutes). Logout deletes only the current token; other devices stay logged in.
+- **Passwords:** bcrypt via the model's `'hashed'` cast. At least 8 characters with letters and numbers, at most 72 (bcrypt's limit). Must be confirmed.
+- **Emails** are trimmed and lowercased before validation, because PostgreSQL compares text case-sensitively.
+- **Login errors** are identical for an unknown email and a wrong password.
+- **Rate limits** (`AppServiceProvider::configureRateLimits`): login 5/min per email and 20/min per IP; register 10/min per IP. The counters are kept in the cache (the `cache` database table in production).
 
 ### 4.3 Checkout and key delivery (one database transaction)
 1. Validate the input: 1–20 items, quantity 1–5 each.

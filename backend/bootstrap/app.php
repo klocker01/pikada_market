@@ -17,6 +17,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // the X-Forwarded-* headers, so it knows the original request was HTTPS
         // and builds correct https:// URLs.
         $middleware->trustProxies(at: '*');
+
+        // API-only app: a guest calling a protected route gets a JSON 401,
+        // never a redirect to a (non-existent) web login page. Without this,
+        // requests without an "Accept: application/json" header crashed with
+        // "Route [login] not defined".
+        $middleware->redirectGuestsTo(fn () => null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

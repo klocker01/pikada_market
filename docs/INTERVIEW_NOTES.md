@@ -232,7 +232,7 @@ Product::query()
 ```python
 # Django equivalent
 Product.objects.with_pricing() \
-    .select_related("category", "platform", "region") \
+    .prefetch_related("category", "platform", "region") \
     .search(term) \
     .filter(platform__slug__in=["steam", "xbox"]) \
     .order_by(F("min_price_cents").asc(nulls_last=True))
@@ -241,7 +241,7 @@ Product.objects.with_pricing() \
 - `whereRelation('category', 'slug', $slug)` ↔ `.filter(category__slug=slug)`
 - `whereHas('availableKeys')` ↔ `.filter(Exists(...))` / `.filter(license_keys__status="available")`
 - `withCount('availableKeys')` ↔ `.annotate(stock=Count("license_keys", filter=Q(...)))`
-- `->with([...])` ↔ `select_related` / `prefetch_related`. Without it, each card would run extra queries: the **N+1 problem**. Strict mode makes that an error in tests.
+- `->with([...])` ↔ **`prefetch_related`**: one extra `WHERE id IN (...)` query per relation, not a JOIN like `select_related`. Without it, each card would run extra queries: the **N+1 problem**. Strict mode makes that an error in tests.
 
 ### How prices are computed (`withPricing`)
 ```sql
@@ -277,3 +277,99 @@ It's a LEFT JOIN, so sold-out products still appear, with price `null`. `NULLS L
 - **Search:** typos ("strfall odysey", "hollw crwn", "pixl pirats", "ded signal"), partial names, any word order, no unrelated results, `%`/`_` not acting as wildcards, suggestions limited to 6, minimum 2 characters.
 - **Product page:** offers sorted by price, sold-out and inactive offers hidden, **no key codes in the response**, 404.
 - **Demo account:** created once, password stored hashed.
+
+### Practice questions (Phase 3)
+
+**Q1. Offers: €20 (5 keys), €15 (0 keys), €25 (2 keys but inactive). What price does the store show?**
+**€20** (`price_cents: 2000`, `offer_count: 1`). The `withPricing()` subquery only counts offers that are **active AND have at least one available key**. The €15 offer can't deliver anything, and the €25 offer is switched off by its seller. `MIN(price_cents)` then runs over what's left. The product page uses the same rules, so the price on the card always matches an offer you can actually buy.
+
+**Q2. Why does `->with(['category', 'platform', 'region'])` matter?**
+It's **eager loading**, which avoids the **N+1 problem**.
+- **Without it,** 24 cards would need 1 query for the products plus 24 × 3 = 72 extra queries (one per card per relation): 73 queries.
+- **With it,** Laravel runs 1 query for the products and then 1 `WHERE id IN (...)` query per relation: 4 queries in total.
+- **Django equivalent:** `prefetch_related` (separate `IN` queries). `select_related` would use a JOIN instead.
+- Our strict mode makes forgotten eager loading throw an error in tests.
+
+**Q3. Why escape `%` and `_`, and why is SQL injection impossible?**
+These are two different things. "Sanitizing" is not quite the right word: we don't clean the input, we keep data separate from code.
+- **Escaping `%` and `_`** is about *correct results*, not security. In `LIKE`, `%` means "anything" and `_` means "any one character". Unescaped, a search for `%` would match every product. Django's `icontains` escapes them for you; Laravel's `where(..., 'ilike', ...)` doesn't, so `escapeLike()` does it.
+- **SQL injection is impossible** because every user value goes in as a **bound parameter** (`?`). The SQL text and the values travel to PostgreSQL separately, so a value is never read as SQL. That's also why typing `'; DROP TABLE products; --` is just a strange search term. Django's equivalent is `cursor.execute(sql, [params])`, and the ORM does it automatically.
+
+---
+
+## Phase 4 — Login and registration (Sanctum tokens)
+
+### Endpoints
+| Endpoint | Auth | Answer |
+|---|---|---|
+| `POST /api/auth/register` | – | 201 `{data: {user, token}}`, or 422 with field errors |
+| `POST /api/auth/login` | – | 200 `{data: {user, token}}`, 422 for wrong credentials, 429 after too many tries |
+| `GET /api/auth/me` | token | 200 `{data: user}`, or 401 |
+| `POST /api/auth/logout` | token | 204 (no content) |
+
+### How token login works
+```
+1. POST /api/auth/login {email, password}
+2. Server checks the password and creates a token: "12|Xk9fQ2..." (id | 40 random chars)
+   - The database stores only sha256("Xk9fQ2...") in personal_access_tokens
+3. Frontend keeps the token and sends it on every request:
+   Authorization: Bearer 12|Xk9fQ2...
+4. auth:sanctum middleware: finds row 12, compares sha256(secret) with the stored hash,
+   checks the 7-day expiry, then sets $request->user()
+```
+
+### Laravel vs Django side by side
+| Concept | Laravel (our code) | Django / DRF |
+|---|---|---|
+| Token auth | Sanctum `createToken()`, `auth:sanctum` | DRF `TokenAuthentication` |
+| Protect a route | `Route::middleware('auth:sanctum')` | `permission_classes = [IsAuthenticated]` |
+| Current user | `$request->user()` | `request.user` |
+| Hash on save | `'password' => 'hashed'` cast | `user.set_password()` / `create_user()` |
+| Check password | `Hash::check($plain, $hash)` | `check_password(plain, hash)` |
+| Validate input | `RegisterRequest::rules()` | `UserCreationForm` / serializer |
+| Clean input first | `prepareForValidation()` | form `clean_email()` (Django runs it *after* field validation) |
+| Rate limit | `RateLimiter::for('login', ...)` plus `throttle:login` | DRF `ScopedRateThrottle` / django-ratelimit |
+| Logout | `currentAccessToken()->delete()` | `request.auth.delete()` |
+
+```php
+// Laravel: AuthController@login
+$user = User::where('email', $email)->first();
+if (! $user || ! Hash::check($password, $user->password)) {
+    throw ValidationException::withMessages(['email' => 'These credentials do not match our records.']);
+}
+return ['user' => new UserResource($user), 'token' => $user->createToken('web')->plainTextToken];
+```
+```python
+# Django REST framework equivalent
+user = authenticate(email=email, password=password)
+if user is None:
+    raise ValidationError({"email": "These credentials do not match our records."})
+token = Token.objects.create(user=user)
+return Response({"user": UserSerializer(user).data, "token": token.key})
+```
+**Two differences that make Sanctum stronger than DRF's built-in `authtoken`:**
+- DRF stores the token **in plain text** and allows only **one token per user**, with **no expiry**.
+- Sanctum stores a **hash**, allows one token per device, and we set a 7-day expiry. (The `django-rest-knox` package adds the same features to Django.)
+
+### Security decisions (likely interview questions)
+- **SHA-256 for tokens, bcrypt for passwords.** Why different?
+  - Passwords are chosen by humans and are guessable, so they need a deliberately **slow** hash (bcrypt) that makes guessing leaked hashes expensive.
+  - A token is 40 truly random characters (about 238 bits), which can't be guessed anyway. A **fast** hash is enough and keeps every request quick.
+- **Same error for "no such email" and "wrong password":** the login form can't be used to discover who has an account. (Honest limit: registration still says "email already taken", like almost every site.)
+- **Rate limits:**
+  - **Login: 5 tries per minute per email.** This protects one account even if the attacker switches IPs.
+  - **Login: 20 per minute per IP.** This slows down trying one password on many accounts.
+  - Over the limit → **429** with a `Retry-After` header.
+- **Emails lowercased and trimmed** before validation: PostgreSQL compares text case-sensitively, so otherwise `Jane@x.com` and `jane@x.com` could become two accounts.
+- **Password rules:** 8+ characters with letters and numbers, confirmed, at most 72 (bcrypt ignores bytes after 72).
+- **Tokens expire after 7 days.** Logout deletes only this device's token.
+- **JSON 401 always.** Laravel normally redirects guests to a web login page, which an API doesn't have. That crashed with 500. Found by probing, fixed with `redirectGuestsTo(fn () => null)`, and covered by a test.
+
+### Where will the frontend keep the token? (Phase 9 preview)
+In `localStorage`. The trade-off:
+- JavaScript can read it, so an XSS bug could steal it. **React escapes output by default**, and we never inject raw HTML.
+- The alternative, httpOnly cookies, would need cross-site cookies between `vercel.app` and `onrender.com`. Browsers increasingly block those, and they need CSRF protection.
+- The 7-day expiry limits the damage of a stolen token.
+
+### Tests added (15, total 54)
+Register (token works, password hashed and never returned, email lowercased, duplicates in any case, 5 invalid inputs), login (case-insensitive email, identical errors, lockout after 5 tries plus unlock after a minute, demo account), protected routes (no token, fake token, no Accept header → JSON 401), logout of only the current device, 7-day expiry (with `travel()` time travel), token stored as SHA-256.

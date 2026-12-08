@@ -25,7 +25,7 @@ class ProductController extends Controller
 
         $products = Product::query()
             ->withPricing()
-            ->with(['category', 'platform', 'region'])   // eager loading = Django select_related
+            ->with(['category', 'platform', 'region'])   // eager loading = Django prefetch_related
             ->search($term)
             ->inCategory($request->input('category'))
             ->onPlatforms($request->slugList('platform'))

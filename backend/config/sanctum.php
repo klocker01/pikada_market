@@ -50,7 +50,9 @@ return [
     |
     */
 
-    'expiration' => null,
+    // Login tokens expire after 7 days (in minutes). A stolen token stops
+    // working by itself; the user simply logs in again.
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 60 * 24 * 7),
 
     /*
     |--------------------------------------------------------------------------
