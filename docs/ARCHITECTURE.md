@@ -71,7 +71,7 @@ Relations: a product has many offers; a seller has many offers; an offer has man
 - `database/seeders/data/catalog.php` holds only data: 30 fictional games, 10 DLCs, 9 gift cards, 8 in-game currency packs, 6 software products and 8 sellers.
 - `CatalogSeeder` turns that data into about 125 products, 430 offers (2–5 sellers per product) and 2,700 keys.
   - Each seller's price is 0–25% above the cheapest one.
-  - About 10% of offers are sold out.
+  - About 10% of offers are sold out (they have no keys at all). `shop:restock` never refills these; it only refills offers that buyers emptied.
 - A **fixed random seed** gives every machine the same catalog.
 - `HomepageSeeder` creates 6 homepage sections and 5 banners.
 - `DatabaseSeeder` is **idempotent**: it only fills an empty database, inside one transaction. The server runs it at every start.
@@ -87,8 +87,8 @@ Relations: a product has many offers; a seller has many offers; an offer has man
 |---|---|---|---|
 | GET | `/api/health` | – | ✅ built. Health check; also wakes the sleeping free server |
 | GET | `/api/covers/{slug}.svg` | – | ✅ built. Generated product cover picture |
-| GET | `/api/home` | – | Homepage layout: ordered list of blocks |
-| GET | `/api/home/blocks/{key}` | – | Data for one block: `banners`, `bestsellers`, `deals`, `new-releases`, `categories` |
+| GET | `/api/home` | – | ✅ built. Homepage layout: active blocks in order, each `{id, type, title, source}` where `source` is the URL of its data |
+| GET | `/api/home/blocks/{key}` | – | ✅ built. Data for one block. Keys: `banners`, `categories`, `bestsellers`, `deals`, `new-releases`, `category` (`?category=slug`). Product rows accept `?limit=` (1–24, default 12) and return `{items, view_all_url}` |
 | GET | `/api/catalog/filters` | – | ✅ built. Filter options: categories, platforms, regions, price range, sort options with labels |
 | GET | `/api/products` | – | ✅ built. Store list. Query: `q`, `category`, `platform` (comma list), `region` (comma list), `min_price_cents`, `max_price_cents`, `in_stock=1`, `sort` (relevance, popular, price_asc, price_desc, newest, discount), `page`, `per_page` (max 48) |
 | GET | `/api/products/{slug}` | – | ✅ built. Product details plus in-stock seller offers (cheapest first, with stock and seller rating) |
@@ -104,11 +104,20 @@ Relations: a product has many offers; a seller has many offers; an offer has man
 
 ## 4. Main flows — planned
 
-### 4.1 Homepage from backend blocks
-1. The frontend calls `GET /api/home` and gets e.g.
-   `[{type: "hero_banner", source: "/api/home/blocks/banners"}, {type: "product_carousel", title: "Best sellers", source: "/api/home/blocks/bestsellers"}]`.
-2. A frontend registry maps each block `type` to a React component. Each component fetches its own `source` and has its own loading and error state. One failing block doesn't break the page, and unknown types are skipped.
-3. On the backend, each block key maps to its own provider class (`BestSellersBlock`, `DealsBlock`…) that reads its own data.
+### 4.1 Homepage from backend blocks: built (Phase 6)
+1. **Layout.** The frontend calls `GET /api/home` and gets the active rows of `home_sections`, in `position` order:
+   ```json
+   [{"id": 1, "type": "hero_banner", "title": null, "source": "/api/home/blocks/banners"},
+    {"id": 3, "type": "product_carousel", "title": "Best sellers", "source": "/api/home/blocks/bestsellers?limit=12"},
+    {"id": 5, "type": "product_carousel", "title": "Popular gift cards", "source": "/api/home/blocks/category?category=gift-cards&limit=8"}]
+   ```
+   The section's `settings` JSON becomes the query string of its `source`. Sections with an unknown source are skipped.
+2. **Frontend (Phase 8).** A registry maps each `type` to a React component. Each component fetches its own `source` and has its own loading and error state, so one failing block doesn't break the page. Unknown types are skipped.
+3. **Backend.**
+   - `App\Home\HomeBlockRegistry` maps each key to a provider class in `app/Home/Blocks/`. Each class implements `HomeBlock`: `rules()` for its query parameters (bad values → 422) and `data()`.
+   - The product rows extend `ProductCarouselBlock`. They reuse `ProductBuilder`, show only in-stock products, and add a `view_all_url` to the matching store page.
+   - New releases skip undated products (gift cards, software) and future dates.
+4. **Changing the homepage** means editing database rows (`home_sections`, `banners`), with no frontend change. **Adding a new kind of data** means one new block class and one registry line.
 
 ### 4.2 Store queries and typo-tolerant search: built (Phase 3)
 All store queries live in **`app/Models/Builders/ProductBuilder.php`**, a custom Eloquent query builder (the Laravel version of a Django custom QuerySet):

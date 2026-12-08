@@ -488,3 +488,98 @@ Tests send one request at a time, so I also ran a local server with 8 workers:
 - **Checkout:** correct charge and delivery, multi-item, no shared keys, snapshot, sales counters, gateway receives the server total, tampered price refused without charging, out of stock, one bad line cancels all, inactive/unknown offer, declined payment, double submit, per-user idempotency, database constraint, login required, 6 invalid inputs, rate limit.
 - **Orders:** own orders only (newest first, no keys in the list), keys on the order page, IDOR → 404, login required, unknown or non-numeric id → 404.
 - **Cart quote:** prices and totals, every problem type, empty cart, 5 invalid inputs.
+
+### Practice questions (Phase 5)
+
+**Q1. Two buyers press "Pay" at the same moment for the last key. What stops both from getting it?**
+This is not the unique index; that one protects against the *same request twice* (idempotency). For keys, it's a **row lock**:
+1. Buyer A's transaction runs `SELECT … FOR UPDATE SKIP LOCKED` and locks the key row.
+2. Buyer B's query **skips** the locked row, finds 0 free keys, and the checkout throws `out_of_stock`.
+3. B gets a clean **409** "Not enough keys left" with the fresh cart. There is no database error.
+4. If A's payment is declined, the rollback releases the lock and the key is available again.
+
+**Q2. Why does the browser send `unit_price_cents` if the server never charges it?**
+- **Editing it is harmless:** you get 409 `price_changed` and are not charged.
+- **Why send it:** to detect that **the price changed** between the moment the buyer saw the cart and the moment they paid. For example, a seller raised the price while the cart sat in localStorage. Without it, the server would silently charge the new price. It protects the *buyer* from paying a price they never saw.
+
+**Q3. The payment is declined after the keys were locked. What happens?**
+- The **database transaction** (`DB::transaction`, Django's `transaction.atomic`) guarantees all-or-nothing.
+- The decline throws an exception, which triggers a **ROLLBACK**: the pending order row disappears, no items are saved, and the keys stay `available`.
+- The row locks are released, so other buyers can take those keys immediately.
+- The answer is **402** `payment_declined`.
+
+### "How many workers does this project have?"
+- The **8 workers** were only my **local test server** (`PHP_CLI_SERVER_WORKERS=8`), so I could fire 8 checkouts at the same moment.
+- **On Render:** Apache starts with **2** PHP worker processes and grows to at most **10** when busy (`MaxRequestWorkers 10` in the Dockerfile). The free server has 512 MB of RAM, and each PHP process needs about 30–50 MB.
+- **Workers ≠ users.** A worker handles **one request at a time**, and a request takes about 20–100 ms. So 2 workers can serve roughly 20–100 requests per second. 500 registered users almost never send requests at the *same* moment, so 2 workers (like a Django `gunicorn --workers 2`) is usually plenty. The usual rule for gunicorn is `2 × CPU cores + 1`.
+- Workers run out when requests are **slow** (slow database queries, calling external APIs), not when there are many users.
+
+---
+
+## Phase 6 — Homepage blocks (and restock)
+
+### How the homepage works
+```
+GET /api/home  ->  [{type: "hero_banner",      source: "/api/home/blocks/banners"},
+                    {type: "product_carousel", title: "Best sellers", source: "/api/home/blocks/bestsellers?limit=12"},
+                    {type: "product_carousel", title: "Popular gift cards", source: "/api/home/blocks/category?category=gift-cards&limit=8"}, ...]
+
+frontend: for each section -> component for `type` -> fetch(`source`) -> draw it
+```
+- **Layout = database rows** (`home_sections`): reorder, hide or add rows without touching frontend code.
+- **Each block = its own data source** (`GET /api/home/blocks/{key}`), loaded independently. A slow or broken block doesn't break the page.
+- **The section's `settings` JSON becomes the query string,** so one source (`category`) can feed several rows: "Popular gift cards", "Popular software"…
+
+### Laravel vs Django
+```php
+// Laravel: a registry of provider classes + one generic endpoint
+class HomeBlockRegistry {
+    public const BLOCKS = ['bestsellers' => BestsellersBlock::class, 'deals' => DealsBlock::class, ...];
+}
+
+public function block(Request $request, string $key): JsonResponse {
+    $block = $this->blocks->find($key) ?? abort(404);
+    $params = $request->validate($block->rules());       // each block validates its own ?params
+    return response()->json(['data' => $block->data($params)]);
+}
+
+// A product row only says HOW to sort; the base class does the rest
+class DealsBlock extends ProductCarouselBlock {
+    protected function apply(ProductBuilder $query, array $params): void { $query->sortBy('discount'); }
+    protected function viewAllUrl(array $params): string { return '/store?sort=discount'; }
+}
+```
+```python
+# Django equivalent
+BLOCKS = {"bestsellers": BestsellersBlock, "deals": DealsBlock, ...}
+
+def home_block(request, key):
+    block_class = BLOCKS.get(key) or raise_404()
+    form = block_class.Form(request.GET)                  # each block validates its own params
+    if not form.is_valid():
+        return JsonResponse(form.errors, status=422)
+    return JsonResponse({"data": block_class().data(form.cleaned_data)})
+
+class DealsBlock(ProductCarouselBlock):                   # same template-method pattern
+    def apply(self, qs, params): return qs.order_by("-discount")
+    view_all_url = "/store?sort=discount"
+```
+- **Patterns to name in the interview:**
+  - **Registry / strategy:** one class per block, chosen by key.
+  - **Template method:** `ProductCarouselBlock` runs the shared steps (pricing, in-stock filter, limit, JSON), and subclasses fill in `apply()` and `viewAllUrl()`.
+- **Interface** `HomeBlock` = a Python abstract base class (or `Protocol`): every block must have `rules()` and `data()`.
+
+### Rules inside the blocks
+- **Product rows** show only **in-stock** products (a homepage card should always be buyable). `limit` must be 1–24, default 12; anything else is 422.
+- **New releases** skip undated products (gift cards, software) and future release dates.
+- **Banners** are split into `main` (big slider) and `side` (small tiles). Main banners take the featured product's cover as their image.
+- **Categories** come with an icon name and a link to the filtered store.
+
+### Restock (`php artisan shop:restock`, Django: a management command)
+- Runs on every server start (`start.sh`), after seeding.
+- Refills **active** offers that **buyers emptied** (fewer than 2 keys left *and* at least one sold) back to 10 keys.
+- **Seeded sold-out offers** (they never had keys) are left alone, so the "sold out" display can still be seen.
+- Keys are created through the model, so the `encrypted` cast encrypts them. Running it twice adds nothing more.
+
+### Tests added (12, total 101)
+Layout order, data URLs, inactive and unknown sections; every seeded block loads from its URL; best sellers, deals, new releases and category rows; bad parameters (422) and unknown blocks (404); banners and categories; restock (refills only emptied offers, skips seeded sold-out and inactive ones, encrypted keys, safe to run twice).

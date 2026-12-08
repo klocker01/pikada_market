@@ -113,6 +113,8 @@ All data is fictional and created by seeders: about 125 products (games, DLC, gi
 cd backend && php artisan migrate:fresh --seed
 ```
 
+**Restock:** on every server start, `php artisan shop:restock` refills offers that buyers have emptied (fewer than 2 keys left) back to 10 keys, so the demo shop never runs out. Offers the seeder created sold out on purpose stay sold out, so the "sold out" display can still be seen.
+
 ## Demo account
 
 Reviewers can log in without registering: **`demo@pikada.test` / `demo12345`**. The credentials are public on purpose, because this is a demo with fake keys and no real payments. The account is created automatically by the seeder.
@@ -125,7 +127,9 @@ cd backend && ./vendor/bin/pest
 
 Backend tests run against the separate `pikada_market_test` PostgreSQL database (not SQLite), because the app uses Postgres-only features (`pg_trgm` search, row locks). Each test runs inside a transaction that is rolled back afterwards.
 
-Current coverage (89 tests):
+Current coverage (101 tests):
+- **homepage:** layout order and URLs, every seeded block loads from its source, best sellers / deals / new releases / category rows, banners, categories, bad parameters;
+- **restock:** refills emptied offers only, leaves seeded sold-out and inactive offers alone, keys encrypted, safe to run twice;
 - **checkout and key delivery:**
   - the database price is charged and exactly the paid keys are delivered;
   - multi-item orders; no key ever goes to two buyers;

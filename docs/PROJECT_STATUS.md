@@ -1,15 +1,20 @@
 # Project status
 
 > Living document: where the project stands right now. Updated after every phase. Outdated information is **removed**, not kept.
-> **Last updated:** 2026-12-09 (Phase 5)
+> **Last updated:** 2026-12-09 (Phase 6)
 
 ## Current state
 
 - **Live:** frontend https://pikada-market.vercel.app (connected to the API), backend https://pikada-market-api.onrender.com/api/health.
-- **Backend done:** store and search (Phase 3), accounts (Phase 4), and now **checkout, key delivery and order history (Phase 5)**.
-- **Next:** the homepage block endpoints (Phase 6), then the frontend.
+- **The backend API is complete** (Phases 1–6):
+  - store and search;
+  - accounts;
+  - checkout, key delivery and orders;
+  - the homepage layout with 6 block sources;
+  - automatic restock on start.
+- **Next:** the frontend. Phase 7 is the design system and layout, then the pages.
 - Demo account `demo@pikada.test` / `demo12345`.
-- 89 tests pass.
+- 101 tests pass.
 
 ## Timeline
 
@@ -58,6 +63,9 @@
 | 2026-12-08 | `fakerphp/faker` moved from dev to production dependencies | The production server runs the seeder, which uses Faker; Docker installs without dev packages |
 | 2026-12-08 | Product covers are generated as SVG by `GET /api/covers/{slug}.svg` (no image files) | No copyrighted art, no files to store; strict CSP header so the SVG can't run scripts |
 | 2026-12-08 | Sessions default to the `array` driver (no stored sessions); app name defaults to "Pikada Market" | The API is stateless (Bearer tokens), so no DB write on every request; fewer Render variables needed |
+| 2026-12-09 | Homepage = `GET /api/home` (layout from `home_sections`) plus one provider class per block at `GET /api/home/blocks/{key}`; section `settings` become the block URL's query string | Nothing hardcoded in the frontend; blocks load independently; one source class can feed several rows (e.g. `category` for any category) |
+| 2026-12-09 | Homepage product rows show only in-stock products and link to the matching store page (`view_all_url`) | A homepage card should always be buyable; "View all" continues in the store |
+| 2026-12-09 | `shop:restock` on every server start: active offers that buyers emptied (< 2 keys, at least one sold) are refilled to 10. Seeded sold-out offers (never had keys) are kept sold out | The demo shop never runs empty, but the "sold out" display stays visible |
 | 2026-12-09 | Checkout = one transaction: order created first (claims the idempotency key), keys locked with `FOR UPDATE SKIP LOCKED`, payment, delivery | All-or-nothing; no key is sold twice; a double click never charges twice. Verified with real parallel requests |
 | 2026-12-09 | The browser sends the price it saw, but the server only compares it (409 `price_changed`) and charges database prices | Buyers never pay a price they didn't see, and nobody can set their own price |
 | 2026-12-09 | Errors: 409 (stock, price, offer) with the fresh cart, 402 for a declined payment | The frontend can show exactly what changed without another request |
@@ -94,14 +102,13 @@
 ## Known issues / risks
 
 - **Public demo account:** anyone can log in with it and see its orders (fake keys only).
-- **Stock can run out:** checkouts are limited (10 per minute per user, 100 keys per order), but many accounts could still empty the demo stock over time, and the seeder only fills an empty database. See "Ideas" for a restock option.
+- **Stock between restarts:** checkouts are limited (10 per minute per user, 100 keys per order), and `shop:restock` refills emptied offers on every server start. A heavy buyer could still empty an offer until the next restart.
 - **Registration reveals whether an email is registered** ("email already taken"). Almost every site does this; hiding it would need email verification. For the same reason we don't equalize login response *timing* (unknown emails skip the password hash check, so they answer slightly faster).
 - **Render's free server sleeps** after 15 min without visitors, and the first request then takes about 1 minute. The frontend shows a "waking up" message (built). A keep-alive pinger is optional.
 - **The Docker image can't be built locally** (Docker isn't installed), so the first real build happens on Render. If it fails, Render's build log shows why.
 
 ## Ideas waiting for a decision
 
-- **Automatic restock for the demo:** on server start, top up offers that have fewer than N keys, so the shop never looks empty.
 - "Trending searches" list in the search overlay (Eneba has it). Could come from a backend endpoint.
 
 

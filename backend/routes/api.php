@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\CatalogFilterController;
 use App\Http\Controllers\Api\CheckoutController;
 use App\Http\Controllers\Api\CoverController;
 use App\Http\Controllers\Api\HealthController;
+use App\Http\Controllers\Api\HomeController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\SearchSuggestionController;
@@ -24,6 +25,10 @@ Route::get('/health', HealthController::class);
 
 // Generated product pictures. {product:slug} = find the Product by its slug column.
 Route::get('/covers/{product:slug}.svg', CoverController::class);
+
+// Homepage: the layout, then one data source per block.
+Route::get('/home', [HomeController::class, 'layout']);
+Route::get('/home/blocks/{key}', [HomeController::class, 'block'])->where('key', '[a-z-]+');
 
 // Store: product list (search, filters, sorting, paging) and product page.
 Route::get('/catalog/filters', CatalogFilterController::class);

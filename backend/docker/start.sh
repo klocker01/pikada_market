@@ -32,6 +32,10 @@ php artisan migrate --force
 # so restarts never duplicate data (see database/seeders/DatabaseSeeder.php).
 php artisan db:seed --force
 
+# Refill offers that buyers emptied, so the demo shop never runs out
+# (see app/Console/Commands/RestockOffers.php). Non-fatal like the next step.
+php artisan shop:restock || echo "WARNING: restock failed" >&2
+
 # Delete login tokens that expired more than 24 hours ago. Render's free plan
 # has no scheduled jobs, so we clean up on every start instead. A failure here
 # must not stop the website, so it only prints a warning.
