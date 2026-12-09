@@ -8,6 +8,11 @@
   flex: 1;
 }
 
+/* Focused by code on page changes; no outline around the whole page. */
+.main:focus {
+  outline: none;
+}
+
 /* Hidden link for keyboard users: Tab once to jump over the header. */
 .skipLink {
   position: absolute;

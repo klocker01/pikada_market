@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useHomeBlock } from '../../api/queries';
 import type { Banner, BannersBlockData, HomeSection } from '../../api/types';
 import { cx } from '../../lib/cx';
+import { PauseIcon, PlayIcon } from '../icons';
 import { Container } from '../ui/Container';
 import { ErrorState } from '../ui/ErrorState';
 import { Skeleton } from '../ui/Skeleton';
@@ -52,21 +53,24 @@ export default function HeroBanners({ section }: { section: HomeSection }) {
 }
 
 /**
- * The big banner. Switches automatically every few seconds, but pauses while
- * the mouse or keyboard focus is on it, and never moves for visitors who
- * turned on "reduce motion" in their system settings.
+ * The big banner. Switches automatically every few seconds, but:
+ *  - pauses while the mouse or keyboard focus is on it;
+ *  - has a pause button (WCAG 2.2.2: content that moves by itself must be stoppable);
+ *  - never moves for visitors who turned on "reduce motion" in their system settings.
  */
 function MainSlider({ banners }: { banners: Banner[] }) {
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const [reduceMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const rotates = banners.length > 1 && !reduceMotion;
 
   useEffect(() => {
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (paused || reduceMotion || banners.length < 2) return;
+    if (!rotates || hovered || stopped) return;
 
     const timer = setInterval(() => setIndex((current) => (current + 1) % banners.length), ROTATE_MS);
     return () => clearInterval(timer);
-  }, [paused, banners.length]);
+  }, [rotates, hovered, stopped, banners.length]);
 
   const banner = banners[index];
   if (!banner) return null;
@@ -74,10 +78,10 @@ function MainSlider({ banners }: { banners: Banner[] }) {
   return (
     <div
       className={styles.slider}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={() => setHovered(false)}
     >
       {/* key = banner id: React re-creates the slide, which replays the fade-in animation. */}
       <Link key={banner.id} to={banner.link_url} className={styles.slide} style={{ backgroundColor: banner.background_color }}>
@@ -91,6 +95,16 @@ function MainSlider({ banners }: { banners: Banner[] }) {
 
       {banners.length > 1 && (
         <div className={styles.dots}>
+          {rotates && (
+            <button
+              type="button"
+              className={styles.pause}
+              onClick={() => setStopped((value) => !value)}
+              aria-label={stopped ? 'Start rotating banners' : 'Stop rotating banners'}
+            >
+              {stopped ? <PlayIcon size={14} /> : <PauseIcon size={14} />}
+            </button>
+          )}
           {banners.map((item, i) => (
             <button
               key={item.id}

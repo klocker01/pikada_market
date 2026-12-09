@@ -27,7 +27,8 @@ export default function CartItem({ line, item, onQuantity, onRemove }: Props) {
   return (
     <li className={styles.item}>
       {product ? (
-        <Link to={`/product/${product.slug}`} className={styles.cover}>
+        // Same target as the title link: skipped by Tab and screen readers (no duplicate, no empty link).
+        <Link to={`/product/${product.slug}`} className={styles.cover} tabIndex={-1} aria-hidden="true">
           <img src={product.cover_url} alt="" width={300} height={400} />
         </Link>
       ) : (

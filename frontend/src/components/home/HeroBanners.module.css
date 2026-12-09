@@ -24,7 +24,7 @@
   gap: var(--space-4);
   height: 100%;
   min-height: 220px;
-  padding: var(--space-5);
+  padding: var(--space-5) var(--space-5) 48px; /* room at the bottom for the pause button and dots */
   overflow: hidden;
   background-image: radial-gradient(circle at 85% 50%, rgb(255 255 255 / 0.14), transparent 55%);
   animation: fade-in 0.4s ease-out;
@@ -92,26 +92,59 @@
 
 .dots {
   position: absolute;
-  bottom: var(--space-3);
+  bottom: var(--space-2);
   left: 50%;
   display: flex;
-  gap: var(--space-2);
+  align-items: center;
   transform: translateX(-50%);
 }
 
+/* Each dot is a 24x24 px button (minimum touch target, WCAG 2.5.8); the visible dot is drawn inside. */
 .dot {
-  width: 10px;
-  height: 10px;
+  position: relative;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
+  background: transparent;
+}
+
+.dot::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background: rgb(255 255 255 / 0.45);
+  transform: translate(-50%, -50%);
 }
 
 .dotActive {
+  width: 32px;
+}
+
+.dotActive::before {
   width: 24px;
   border-radius: var(--radius-pill);
   background: var(--color-primary);
+}
+
+.pause {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: var(--space-1);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.35);
+}
+
+.pause:hover {
+  background: rgb(0 0 0 / 0.55);
 }
 
 /* ---------- Small side tiles ---------- */

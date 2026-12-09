@@ -31,7 +31,7 @@
   /* Text */
   --color-text: #ffffff;
   --color-text-muted: #c1b7d5;    /* secondary text */
-  --color-text-faint: #9d8fc0;    /* crossed-out prices, hints */
+  --color-text-faint: #b3a7d4;    /* crossed-out prices, hints. 4.73:1 on the page background (WCAG AA needs 4.5) */
 
   /* Typography (Montserrat is self-hosted: no request to Google) */
   --font-sans: 'Montserrat Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

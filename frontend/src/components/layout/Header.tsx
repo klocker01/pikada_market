@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/useAuth';
 import { useCart } from '../../cart/useCart';
@@ -31,15 +31,25 @@ export default function Header() {
     navigate('/');
   }
 
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+
   // useCallback keeps the same function between renders, so the panels'
   // Escape-key listener isn't removed and re-added on every render.
-  const closeMenu = useCallback(() => setMenuOpen(false), []);
-  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  // Closing a panel puts keyboard focus back on the button that opened it.
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    menuButton.current?.focus();
+  }, []);
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    searchButton.current?.focus();
+  }, []);
 
   return (
     <header className={styles.header}>
       <Container className={styles.bar}>
-        <button type="button" className={cx(styles.iconButton, styles.phoneOnly)} onClick={() => setMenuOpen(true)} aria-label="Open menu">
+        <button ref={menuButton} type="button" className={cx(styles.iconButton, styles.phoneOnly)} onClick={() => setMenuOpen(true)} aria-label="Open menu">
           <MenuIcon />
         </button>
 
@@ -52,7 +62,7 @@ export default function Header() {
         </div>
 
         <nav className={styles.actions} aria-label="Shortcuts">
-          <button type="button" className={cx(styles.iconButton, styles.phoneOnly)} onClick={() => setSearchOpen(true)} aria-label="Search">
+          <button ref={searchButton} type="button" className={cx(styles.iconButton, styles.phoneOnly)} onClick={() => setSearchOpen(true)} aria-label="Search">
             <SearchIcon />
           </button>
           <Link to="/cart" className={cx(styles.iconButton, styles.cart)} aria-label={count ? `Cart, ${count} ${count === 1 ? 'item' : 'items'}` : 'Cart'}>

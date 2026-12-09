@@ -12,6 +12,7 @@ export default function RouteError() {
 
   return (
     <div className={styles.page}>
+      <title>Something went wrong · Pikada Market</title>
       <Logo />
       <h1>Something went wrong</h1>
       <p className={styles.detail}>{message}</p>

@@ -5,7 +5,9 @@
 
 Pikada Market is a marketplace for digital game keys, styled like eneba.com. Visitors browse a catalog, compare offers from different sellers, buy with a simulated payment and receive a (fake) digital key.
 
-**Status:** work in progress. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for where the project stands.
+**Live demo:** https://pikada-market.vercel.app (API health check: https://pikada-market-api.onrender.com/api/health). The free server sleeps when nobody uses it, so the first page load can take up to a minute; the site shows a "waking up" message meanwhile.
+
+**Status:** all required features are built, tested and deployed. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for details, decisions and known issues.
 
 ---
 
@@ -20,6 +22,15 @@ Pikada Market is a marketplace for digital game keys, styled like eneba.com. Vis
 | **Checkout** | Cart → simulated payment → the buyer receives the digital key(s). Safe against double clicks and two people buying the last key at the same moment. |
 | **Authentication** | Register, log in, log out. Checkout and order history need login. |
 | **Styling** | Eneba-like look (colors, typography, spacing, components), responsive from 320 px phones to desktop. |
+| **Accessibility** | Works with a keyboard (focus stays inside open panels and returns afterwards), labels for screen readers, WCAG AA text contrast, a pause button on the rotating banner. Checked with axe-core: 0 problems on every page. |
+
+## Try it (2 minutes)
+
+1. **Search with a typo** in the top bar: `strfall` or `hollw crwn`.
+2. **Store:** open "All products", tick *Steam* and *Europe*, sort by price. The filters are in the URL, so the link can be shared.
+3. **Product page:** compare the offers from different sellers, then **Add to cart**.
+4. **Cart → Proceed to checkout → log in** with the demo account (`demo@pikada.test` / `demo12345`, or the "Fill in" button).
+5. Try **Simulate a declined payment** first (nothing is charged, the cart stays), then **Pay**: the keys appear on the order page and stay under *My orders*.
 
 ## Tech stack
 
@@ -146,6 +157,8 @@ Current coverage (104 tests):
 - **product page:** offers sorted by price, no key codes leaked, 404;
 - **demo data:** complete catalog, encrypted keys, no duplicates, demo account;
 - **cover generator.**
+
+Frontend checks: `cd frontend && npm run build` (TypeScript + Vite) and `npm run lint` (oxlint). There are no automated frontend tests in the repository. Every page was checked with scripted headless-Chrome runs instead: the full purchase flow, keyboard use, an axe-core accessibility scan, and layout at 320 / 390 / 820 / 1440 px. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 5.
 
 Parallel-request behaviour (two buyers racing for the last key, double-clicked "Pay") was also checked by hand against a multi-worker server. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#43-checkout-and-key-delivery-built-phase-5).
 

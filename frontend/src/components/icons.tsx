@@ -63,6 +63,14 @@ export const StoreIcon = (props: IconProps) => (
   <Svg {...props}><path d="M4 9.5 5.5 4h13L20 9.5M4 9.5V20h16V9.5M4 9.5h16M9.5 20v-5h5v5" /></Svg>
 );
 
+export const PauseIcon = (props: IconProps) => (
+  <Svg {...props}><path d="M9 5v14M15 5v14" /></Svg>
+);
+
+export const PlayIcon = (props: IconProps) => (
+  <Svg {...props}><path d="M8 5v14l11-7z" /></Svg>
+);
+
 export const PlusIcon = (props: IconProps) => (
   <Svg {...props}><path d="M12 5v14M5 12h14" /></Svg>
 );

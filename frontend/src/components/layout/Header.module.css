@@ -30,6 +30,7 @@
 
 .iconButton {
   display: grid;
+  flex-shrink: 0; /* never squeezed, even on 320px screens */
   place-items: center;
   width: 40px;
   height: 40px;
@@ -92,6 +93,18 @@
   font-weight: 800;
   line-height: 18px;
   text-align: center;
+}
+
+/* Small phones (320-374px): a tighter header so everything fits. */
+@media (max-width: 374px) {
+  .bar,
+  .actions {
+    gap: 0;
+  }
+
+  .iconButton {
+    width: 36px;
+  }
 }
 
 @media (min-width: 768px) {

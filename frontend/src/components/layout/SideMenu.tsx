@@ -15,7 +15,8 @@ export default function SideMenu({ onClose }: { onClose: () => void }) {
   const { user, logout } = useAuth();
   const { count } = useCart();
   const navigate = useNavigate();
-  useOverlay(onClose);
+  const panel = useRef<HTMLDivElement>(null);
+  useOverlay(onClose, panel);
 
   // Move keyboard focus into the menu when it opens (accessibility).
   useEffect(() => closeButton.current?.focus(), []);
@@ -28,7 +29,7 @@ export default function SideMenu({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div className={styles.backdrop} onClick={onClose} />
-      <div className={styles.panel} role="dialog" aria-modal="true" aria-label="Menu">
+      <div ref={panel} className={styles.panel} role="dialog" aria-modal="true" aria-label="Menu">
         <div className={styles.top}>
           <Logo compact />
           <button ref={closeButton} type="button" className={styles.close} onClick={onClose} aria-label="Close menu">

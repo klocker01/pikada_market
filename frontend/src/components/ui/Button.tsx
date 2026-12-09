@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 import { Link } from 'react-router';
 import { cx } from '../../lib/cx';
 import styles from './Button.module.css';
@@ -22,7 +22,8 @@ function classes({ variant = 'primary', size = 'md', fullWidth = false }: StyleP
   return cx(styles.button, styles[variant], size === 'lg' && styles.large, fullWidth && styles.fullWidth, extra);
 }
 
-export function Button({ variant, size, fullWidth, className, type = 'button', ...rest }: StyleProps & ButtonHTMLAttributes<HTMLButtonElement>) {
+// ComponentProps<'button'> includes `ref` (React 19 passes it like any other prop).
+export function Button({ variant, size, fullWidth, className, type = 'button', ...rest }: StyleProps & ComponentProps<'button'>) {
   return <button type={type} className={classes({ variant, size, fullWidth }, className)} {...rest} />;
 }
 

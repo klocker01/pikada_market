@@ -21,6 +21,13 @@
   display: none;
 }
 
+/* Very narrow phones: only the yellow key tile (the link still has the name for screen readers). */
+@media (max-width: 349px) {
+  .responsive .word {
+    display: none;
+  }
+}
+
 @media (min-width: 1024px) {
   .responsive .market {
     display: inline;

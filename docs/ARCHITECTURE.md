@@ -1,6 +1,6 @@
 # Architecture
 
-> Technical design of Pikada Market. Each section is marked **planned** or **built**, and the marks are updated as the project grows.
+> Technical design of Pikada Market. Everything described here is built and deployed; section titles say in which phase.
 
 ## 1. Overview
 
@@ -222,7 +222,7 @@ Code: `app/Services/CheckoutService.php`. Everything runs in **one database tran
   - **Product page** (`src/pages/ProductPage.tsx`):
     - breadcrumbs, cover, full title, region label, platform, and the price with "From" when several sellers sell it;
     - **offer list** (`OfferList`): every seller's offer, cheapest first, with "Best price" on the first. Each offer shows the seller's rating and sales, stock ("Only N left" at 3 or fewer), and price;
-    - "Add to cart" buttons are visible but disabled until the cart exists (Phase 9);
+    - "Add to cart" on every offer (built in Phase 9);
     - description and a details table (publisher, developer, release date, platform, region, category);
     - a sold-out message when no seller has keys, and the 404 page for an unknown product.
   - **Shared pieces:** `ProductCard`, `Price` (old price crossed out, green `-N%`), `RegionBadge`, `Breadcrumbs`, `Pagination`, `Skeleton`. Each page sets its browser-tab title with React 19's `<title>` tag.
@@ -242,7 +242,14 @@ Code: `app/Services/CheckoutService.php`. Everything runs in **one database tran
 - **Responsive breakpoints:** phone < 768 px, tablet 768–1023 px, desktop ≥ 1024 px.
   - **Phone:** one-row sticky header with ☰, logo, 🔍, 🛒, 👤; side menu; search overlay.
   - **Tablet and desktop:** search bar plus a category bar. The header scrolls away with the page.
-- **Accessibility basics:** icon buttons have labels, a "Skip to content" link, visible focus outlines, Escape closes panels, focus moves into the side menu, reduced-motion support.
+- **Accessibility** (Phase 7 basics, Phase 10 audit and fixes):
+  - icon buttons have labels; a "Skip to content" link; visible focus outlines; reduced-motion support;
+  - **panels** (side menu, phone search, filter panel) are dialogs: focus moves in when they open, Tab and Shift+Tab stay inside (`useOverlay` focus trap), Escape closes them, and focus returns to the button that opened them;
+  - **page changes** move focus to `<main>`, so screen readers announce the new page (a single-page app doesn't do this by itself);
+  - **banner:** a pause button, because content that moves by itself must be stoppable (WCAG 2.2.2); dots are 24 × 24 px touch targets (WCAG 2.5.8);
+  - **contrast:** every text colour passes WCAG AA (4.5:1). The faint text colour was lightened from `#9d8fc0` (3.58:1 on the page background) to `#b3a7d4` (4.73:1);
+  - headings go h1 → h2 → h3 (the store list has a visually hidden "Products" h2); the cart's duplicate cover link is hidden from Tab and screen readers;
+  - live regions announce "Added to cart" and quantity changes; form errors are linked to their fields (`aria-describedby`, `aria-invalid`).
 - **Checked in a real browser:** headless Chrome at 1440 / 820 / 390 px, plus scripted typing and clicking through the Chrome DevTools Protocol:
   - Phase 7: suggestions, keyboard navigation, no-match message, side menu, overlay;
   - Phase 8: all homepage blocks load; ticking a filter updates the URL and the list; the "Results found" count for 6 filter combinations matches the API exactly; price filter, page 2, empty result, invalid URL (422), the typo search "hollw crwn", the phone filter panel, product page, unknown product (404);
@@ -253,7 +260,12 @@ Code: `app/Services/CheckoutService.php`. Everything runs in **one database tran
     - a price changed in the database between seeing and paying (409, new total shown);
     - a successful payment (order page with 4 keys, cart emptied, Back goes to the cart);
     - the order list, an unknown order (404), logout, a guest opening an order URL (sent to login), an invalid saved token (logged out), and registration errors, then success;
-  - the browser console showed no errors, warnings or failed requests (only the HTTP errors the test caused on purpose).
+  - the browser console showed no errors, warnings or failed requests (only the HTTP errors the test caused on purpose);
+  - Phase 10 audit:
+    - **layout:** 14 pages at 320, 390, 820 and 1440 px, with nothing wider than the screen;
+    - **axe-core 4.14:** the same 14 pages at 390 and 1440 px, plus the side menu, phone search, desktop search suggestions and the filter panel. **0 violations** after the fixes (3 found before: heading order, contrast, a link without a name);
+    - **keyboard:** focus stays inside each panel for 25–40 Tabs, Escape returns focus to the opener, the skip link works, and the banner's pause button stops the rotation;
+    - **header:** button widths measured at 320, 340, 360, 375 and 390 px, with no overlap.
 
 ### Design reference (from eneba.com screenshots)
 - **Colours (measured from screenshot pixels):**

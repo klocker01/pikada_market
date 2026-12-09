@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { useCatalogFilters, useProducts } from '../api/queries';
 import { CloseIcon } from '../components/icons';
@@ -28,7 +28,11 @@ export default function StorePage() {
   const filtersQuery = useCatalogFilters();
   const products = useProducts(params);
   const [panelOpen, setPanelOpen] = useState(false);
-  const closePanel = useCallback(() => setPanelOpen(false), []);
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const closePanel = useCallback(() => {
+    setPanelOpen(false);
+    filterButton.current?.focus();
+  }, []);
 
   const filters = filtersQuery.data;
   const categorySlug = params.get('category');
@@ -69,7 +73,7 @@ export default function StorePage() {
 
         <div className={styles.results}>
           <div className={styles.toolbar}>
-            <Button variant="secondary" className={styles.filterButton} onClick={() => setPanelOpen(true)}>
+            <Button ref={filterButton} variant="secondary" className={styles.filterButton} onClick={() => setPanelOpen(true)}>
               Sort and filter{activeCount > 0 && ` (${activeCount})`}
             </Button>
             {filters && (
@@ -80,6 +84,9 @@ export default function StorePage() {
           </div>
 
           {filters && <ActiveFilters filters={filters} store={store} />}
+
+          {/* Screen readers navigate by headings: h1 page -> h2 list -> h3 each product. */}
+          <h2 className="visually-hidden">Products</h2>
 
           <ProductResults products={products} query={query} store={store} />
 

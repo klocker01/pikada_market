@@ -855,3 +855,68 @@ const idempotencyKey = useRef(crypto.randomUUID());   // one id per purchase att
   - a successful payment (4 keys shown, cart emptied, Back goes to the cart);
   - the orders list, an unknown order → 404, logout, a guest opening an order link → login, an invalid saved token → logged out, registration errors and then success.
 - **0 console errors.** The only HTTP errors were the ones the test caused on purpose (401, 402, 404, 409, 422).
+
+### Practice questions (Phase 9)
+
+**Q1. The browser cart stores only offer ids and quantities, not prices. Why? What could go wrong if it stored prices?**
+Each line already points to **one** offer (one seller), so "different sellers have different prices" isn't the reason. The reasons:
+1. **Prices and stock change over time.** A price saved yesterday could be shown today as if it were current, and the buyer would be surprised at checkout.
+2. **The browser can't be trusted.** Anyone can edit localStorage (DevTools → Application) and change €49.99 to €0.01. If prices came from the browser, they could set their own price.
+3. **One source of truth:** the server (`/api/cart/quote`) always calculates prices from the database. Checkout sends the price the buyer *saw* only for comparison: the server charges its own price and answers 409 if they differ.
+
+Django comparison: you never trust `request.POST["price"]`; you look the price up with `Offer.objects.get(id=...)`.
+
+**Q2. You click "Pay", the Wi-Fi drops before the answer arrives, and you click "Pay" again. Why aren't you charged twice?**
+✅ The **idempotency key**. Every payment attempt carries a random id (`crypto.randomUUID()`).
+- The first request created the order and saved the key on it. A **unique database constraint** makes the key usable only once per user.
+- The second request sends the **same key** (the frontend keeps it, because the outcome was unknown). The server finds the existing order and returns it (200) instead of charging again.
+- After a *clear* "no" (402 declined, 409 cart changed), the frontend makes a **new** key, because the next click is a new attempt.
+
+**Q3. Checkout and orders have a login guard in React (`RequireAuth`). Is that enough to protect someone's keys? Where is the real protection?**
+**No.** The React guard is only UX: anyone can skip the website and call the API directly (`curl`, Postman). The real protection is on the **server**, in layers:
+1. **`auth:sanctum` middleware:** no valid token → 401. Tokens are stored hashed and expire after 7 days.
+2. **Ownership in the query:** `$request->user()->orders()->findOrFail($id)` only searches your own orders, so someone else's order id → 404 (protection against IDOR, "insecure direct object reference"). Django: `get_object_or_404(Order, id=id, user=request.user)`.
+3. **Keys exposed as rarely as possible:** only on the order page and in the checkout answer, never in the order list or the product page; encrypted in the database.
+4. **Rate limits** on login and checkout.
+
+The frontend guard only stops a page from being shown when it can't work.
+
+---
+
+## Phase 10 — Responsive and accessibility polish, final docs
+
+### How it was audited (tools, not guesses)
+1. **Layout at 4 widths** (320, 390, 820, 1440 px) on 14 pages: a script checks that nothing is wider than the screen (`scrollWidth > clientWidth`) and takes 320 px screenshots.
+2. **axe-core** (an open-source accessibility checker, the engine inside Lighthouse's accessibility score) ran inside headless Chrome on every page and on every open panel.
+3. **Keyboard script:** Tab 25–40 times inside each panel, Escape, the skip link, the banner's pause button.
+
+**Lesson:** the automatic overflow check passed, yet at 320 px the ☰ button had shrunk to a dot. Nothing stuck out because flexbox **squeezed** the button instead. Only the screenshot showed it. Automated checks and looking at the result complement each other.
+
+### What was fixed, and the rule behind each fix
+| Problem | Fix | Rule |
+|---|---|---|
+| ☰ button squeezed at 320 px | `flex-shrink: 0`; smaller buttons below 375 px; only the logo tile below 350 px | Responsive down to 320 px (the README's promise) |
+| Faint text 3.58:1 on the violet background | `#9d8fc0` → `#b3a7d4` = 4.73:1 | WCAG AA contrast ≥ 4.5:1 for normal text |
+| Store went h1 → h3 | Visually hidden `<h2>Products</h2>` | Screen-reader users jump by headings; levels shouldn't skip |
+| Cart cover link had no name (image with `alt=""`) | `tabIndex={-1} aria-hidden="true"` (the title link next to it goes to the same page) | Every link needs a name; no duplicate tab stops |
+| Tab could leave an open panel into the hidden page | Focus trap in `useOverlay`; focus returns to the opening button | WAI-ARIA dialog pattern |
+| New page not announced in the single-page app | Focus moves to `<main>` when the path changes | A normal page load resets focus; a SPA must do it by hand |
+| Banner moves by itself forever | Pause button | WCAG 2.2.2: moving content that lasts more than 5 s must be stoppable |
+| 10 px banner dots | 24 × 24 px buttons with a 10 px dot drawn inside | WCAG 2.5.8: minimum target size 24 px |
+
+### Focus trap in simple words
+```ts
+// Tab on the LAST element of the panel -> jump to the FIRST; Shift+Tab on the first -> the last.
+if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+```
+Without it, a keyboard user in the phone menu would press Tab and land on links **behind** the menu, which they can't see.
+
+**Focus return:** the Header owns the ☰ button, so its `closeMenu()` does `setMenuOpen(false); menuButton.current?.focus()`. That puts the user back where they were.
+
+### Django comparison
+Accessibility is mostly HTML and CSS, so it's the same in Django templates. The difference: a Django site reloads the whole page on every click, so the browser resets focus and screen readers announce the new page automatically. A React single-page app swaps the content without a reload, so it must **move focus itself** (our `Layout` effect).
+
+### Final docs
+- **README:** live demo link, a 2-minute "Try it" tour for reviewers, an accessibility row, and how the frontend was checked.
+- **ARCHITECTURE:** every section is built; the accessibility measures and audit results are in section 5.
+- **PROJECT_STATUS:** all phases done; decisions; 3 new entries under "Mistakes & fixes"; honest known issues (no automated frontend tests in the repo; no real screen-reader test).

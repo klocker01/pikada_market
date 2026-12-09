@@ -1,7 +1,7 @@
 # Project status
 
 > Living document: where the project stands right now. Updated after every phase. Outdated information is **removed**, not kept.
-> **Last updated:** 2026-12-09 (Phase 9)
+> **Last updated:** 2026-12-09 (Phase 10)
 
 ## Current state
 
@@ -13,8 +13,9 @@
   - **homepage built from the backend blocks** (banners, categories, product rows);
   - **store** with filters (category, platform, region, price, in stock), sorting, search results, chips and pages; all of it lives in the URL;
   - **product page** with every seller's offer;
-  - **cart → login → simulated payment → keys on the order page**, plus registration and order history.
-- **Next:** Phase 10: responsive and accessibility polish, final docs.
+  - **cart → login → simulated payment → keys on the order page**, plus registration and order history;
+  - checked at 320–1440 px, with a keyboard, and with axe-core (0 accessibility problems).
+- **Next (optional):** Phase 11, GitHub Actions CI that runs the backend tests and the frontend build on every push.
 - Demo account `demo@pikada.test` / `demo12345`.
 
 ## Timeline
@@ -37,7 +38,7 @@
 | 7 | Frontend design system + layout (header, nav, footer, demo bar, phone menu, search overlay) | ✅ done |
 | 8 | Frontend: homepage, store, product page | ✅ done |
 | 9 | Frontend: cart, login/register, checkout, orders | ✅ done |
-| 10 | Responsive/accessibility polish, final docs | ⬜ |
+| 10 | Responsive/accessibility polish, final docs | ✅ done |
 | 11 | Optional if time is left: GitHub Actions CI, extras | ⬜ |
 
 ## Decisions
@@ -109,6 +110,12 @@
 | 2026-12-09 | After a 409 the checkout shows the fresh cart from the error answer at once | The buyer sees what changed without another request, and pays the new price only by clicking again |
 | 2026-12-09 | Login redirects back only to paths inside the site (`safeRedirect`) | Prevents an open redirect (`/login?redirect=//evil.com`) |
 | 2026-12-09 | Login page shows the demo account with a "Fill in" button | Reviewers can test checkout in two clicks |
+| 2026-12-09 | No "trending searches" list in the search overlay (owner's decision) | Not required by the assessment; the typo-tolerant suggestions cover search |
+| 2026-12-09 | Faint text colour `#9d8fc0` → `#b3a7d4` | The measured Eneba colour had 3.58:1 contrast on our page background; WCAG AA needs 4.5:1 |
+| 2026-12-09 | Header on phones narrower than 375 px: smaller icon buttons; below 350 px only the logo tile | The buttons were squeezed at 320 px; the logo link keeps its name for screen readers |
+| 2026-12-09 | Panels trap focus and return it to their opener; page changes focus `<main>` | Standard dialog behaviour (WAI-ARIA); screen readers otherwise don't notice a page change in a single-page app |
+| 2026-12-09 | Pause button on the rotating banner; 24 px dot targets | WCAG 2.2.2 (moving content must be stoppable) and 2.5.8 (minimum touch target) |
+| 2026-12-09 | Accessibility checked with axe-core run in headless Chrome (installed outside the project, not a dependency) | An objective, repeatable check without adding packages to the app |
 | 2026-12-08 | Commits use author `klocker01` with the GitHub no-reply email (set for this repo only); the first 4 local commits were rewritten before the first push | Keeps the owner's real email out of the public history |
 
 ## Mistakes & fixes
@@ -125,6 +132,9 @@
 | 2026-12-09 | The phase table still showed Phases 6 and 7 as not done after they were finished. | Fixed in Phase 8. The table is now checked at every doc update. |
 | 2026-12-09 | Store: with `sort=relevance` in the URL but no search term, the sort menu showed the wrong option; and the phone button "Sort and filter (n)" didn't count a filter with only a maximum price. Found while reviewing the code before the commit. | The frontend now uses the backend's rule (no search term → "Most popular"); the counter counts the price range once if either limit is set. Both were rechecked in the browser. |
 | 2026-12-09 | The footer still showed "Log in" to a logged-in user. Found in the Phase 9 screenshots. | The footer reads the login state like the header. |
+| 2026-12-09 | At 320 px the phone header squeezed the ☰ menu button to a dot (header built in Phase 7 and only checked at 390 px). The automatic "wider than the screen" check didn't catch it, because nothing stuck out: the button shrank instead. Found in the 320 px screenshots. | Header buttons can't shrink (`flex-shrink: 0`), are smaller below 375 px, and the logo word hides below 350 px. Button widths are now measured at 5 widths. |
+| 2026-12-09 | The faint text colour, measured from the Eneba screenshots, failed contrast on our page background (3.58:1); the cart's cover link had no accessible name; the store skipped from h1 to h3. Found by the axe-core audit. | Colour lightened to 4.73:1, duplicate link hidden from Tab and screen readers, a hidden "Products" h2. axe now reports 0 violations. |
+| 2026-12-09 | My first keyboard test reported that focus left the menu on every Tab. The test was wrong, not the app: it pressed Enter without the key's text, so the menu never opened. Noticed because the result didn't match "focus on: Open menu". | The test now sends a real Enter key. All three panels pass. Lesson: check that a test really reached the state it claims to test. |
 | 2026-12-08 | First Render deploy failed: `connection to 127.0.0.1:5432 … database "laravel"`. `DB_URL` was not set on Render, so Laravel used its built-in defaults. | Set `DB_URL` (exact name) in Render → Environment. `start.sh` now stops with a clear "DB_URL is not set" message instead of the confusing connection error. |
 
 ## Known issues / risks
@@ -134,13 +144,14 @@
 - **Public demo account:** anyone can log in with it and see its orders (fake keys only).
 - **Stock between restarts:** checkouts are limited (10 per minute per user, 100 keys per order), and `shop:restock` refills emptied offers on every server start. A heavy buyer could still empty an offer until the next restart.
 - **Registration reveals whether an email is registered** ("email already taken"). Almost every site does this; hiding it would need email verification. For the same reason we don't equalize login response *timing* (unknown emails skip the password hash check, so they answer slightly faster).
-- **No automated frontend tests yet.** Every page was checked in headless Chrome at three sizes, with scripted typing and clicking, and with the result counts compared against the API (see ARCHITECTURE section 5). Automated UI tests (e.g. Vitest + Testing Library) could be added if time allows.
+- **No automated frontend tests in the repository.** Every page was checked with scripted headless-Chrome runs (purchase flow, keyboard, axe-core, 4 widths; see ARCHITECTURE section 5), but those scripts aren't part of the repo. Vitest + Testing Library or Playwright tests could be added.
+- **Accessibility was checked with tools and keyboard scripts, not with a real screen reader** (NVDA, VoiceOver). axe-core finds about half of all WCAG problems; a manual screen-reader pass would find more.
 - **Render's free server sleeps** after 15 min without visitors, and the first request then takes about 1 minute. The frontend shows a "waking up" message (built). A keep-alive pinger is optional.
 - **The Docker image can't be built locally** (Docker isn't installed), so the first real build happens on Render. If it fails, Render's build log shows why.
 
 ## Ideas waiting for a decision
 
-- "Trending searches" list in the search overlay (Eneba has it). Could come from a backend endpoint.
+- None right now.
 
 
 ## Deployment

@@ -7,11 +7,12 @@ import styles from './FilterPanel.module.css';
 /** Phone: full-screen "Sort and filter" panel. Filters apply live; the button just closes it. */
 export default function FilterPanel({ total, onClose, children }: { total: number | undefined; onClose: () => void; children: ReactNode }) {
   const closeButton = useRef<HTMLButtonElement>(null);
-  useOverlay(onClose);
+  const panel = useRef<HTMLDivElement>(null);
+  useOverlay(onClose, panel);
   useEffect(() => closeButton.current?.focus(), []);
 
   return (
-    <div className={styles.panel} role="dialog" aria-modal="true" aria-label="Sort and filter">
+    <div ref={panel} className={styles.panel} role="dialog" aria-modal="true" aria-label="Sort and filter">
       <div className={styles.top}>
         <h2 className={styles.title}>Sort and filter</h2>
         <button ref={closeButton} type="button" className={styles.close} onClick={onClose} aria-label="Close filters">
