@@ -18,6 +18,13 @@
 - **CI:** GitHub Actions runs the 105 backend tests, code style, lint and the frontend build on every push (green on the first run).
 - **README** has a live link, a 2-minute tour, screenshots and a "How I used AI" section.
 - **Live purchase tested** on 2026-12-09 in headless Chrome on the real site: register → cheapest product → Pay → order #5 shows the decrypted key; the order returns 401 without login and 404 to another user; 0 console errors. (The owner also bought successfully by hand.)
+- **Security check** on 2026-12-09. Nothing exploitable found:
+  - IDOR: other users' orders return 404 (test + live probe of ids 1–12);
+  - XSS: HTML in the user name, the search term, the URL and the search box is shown as text, with 0 pop-ups (headless Chrome);
+  - SQL injection: placeholders only; injection text returns 0 results or 422, and Render's Cloudflare also blocks it with 403;
+  - open redirect after login: blocked; mass assignment at registration: blocked; fake or logged-out tokens: 401;
+  - no debug output on live; CORS allows only the frontend; `composer audit` and `npm audit` report 0 vulnerabilities.
+  - One gap is waiting for a decision: the website sends no security headers (see "Ideas waiting for a decision").
 - **Keep-alive:** cron-job.org calls `/api/ping` every 10 minutes (set up by the owner), so the free Render server doesn't sleep. `/api/ping` never touches the database, so Neon still sleeps when idle.
 - Demo account `demo@pikada.test` / `demo12345`.
 
@@ -141,6 +148,7 @@
 | 2026-12-09 | At 320 px the phone header squeezed the ☰ menu button to a dot (header built in Phase 7 and only checked at 390 px). The automatic "wider than the screen" check didn't catch it, because nothing stuck out: the button shrank instead. Found in the 320 px screenshots. | Header buttons can't shrink (`flex-shrink: 0`), are smaller below 375 px, and the logo word hides below 350 px. Button widths are now measured at 5 widths. |
 | 2026-12-09 | The faint text colour, measured from the Eneba screenshots, failed contrast on our page background (3.58:1); the cart's cover link had no accessible name; the store skipped from h1 to h3. Found by the axe-core audit. | Colour lightened to 4.73:1, duplicate link hidden from Tab and screen readers, a hidden "Products" h2. axe now reports 0 violations. |
 | 2026-12-09 | My first keyboard test reported that focus left the menu on every Tab. The test was wrong, not the app: it pressed Enter without the key's text, so the menu never opened. Noticed because the result didn't match "focus on: Open menu". | The test now sends a real Enter key. All three panels pass. Lesson: check that a test really reached the state it claims to test. |
+| 2026-12-09 | While looking for old sessions, a folder listing printed the names of all the owner's Claude projects into the conversation, so the next log export would have published them. Caught before pushing. | The export script now reads the project folder names at runtime and replaces them with `[other project]`, so the names never appear in the script itself. A check confirmed that 0 names are left and that this project's own name is untouched. |
 | 2026-12-08 | First Render deploy failed: `connection to 127.0.0.1:5432 … database "laravel"`. `DB_URL` was not set on Render, so Laravel used its built-in defaults. | Set `DB_URL` (exact name) in Render → Environment. `start.sh` now stops with a clear "DB_URL is not set" message instead of the confusing connection error. |
 
 ## Known issues / risks
@@ -160,7 +168,10 @@
 
 ## Ideas waiting for a decision
 
-- None right now.
+- **Security headers on the website** (found in the security check). Vercel sends only HSTS, and the API sends none.
+  - **Clickjacking:** another site can show ours inside an invisible frame and trick a logged-in user into clicking, for example "Pay". The impact is small, because payments are simulated.
+  - **No Content-Security-Policy (CSP):** if an XSS bug ever slipped in, nothing would stop a script from reading the login token from localStorage.
+  - **Fix:** headers in `frontend/vercel.json` (`Content-Security-Policy` with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`), plus `nosniff` on the API. First test it on a local production build, because a too strict CSP can break the page.
 
 
 ## Deployment

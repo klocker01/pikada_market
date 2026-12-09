@@ -14,7 +14,8 @@ file (one JSON object per line) here:
     ~/.claude/projects/<project-path-with-dashes>/<session-id>.jsonl
 
 Those raw files are hard to read and contain private data (email address,
-home folder path, account ids). This script:
+home folder path, account ids, names of the owner's other projects).
+This script:
 
     1. reads every session file of this project,
     2. keeps only the conversation itself (user messages, assistant replies,
@@ -130,10 +131,63 @@ def private_words() -> list[str]:
 PRIVATE_WORDS = private_words()
 
 
+def encode_path(path: Path) -> str:
+    """Claude Code's folder name for a path (see default_source_dir)."""
+    return re.sub(r"[^A-Za-z0-9]", "-", str(path))
+
+
+def other_project_patterns() -> list[re.Pattern]:
+    """Patterns that find the names of the owner's OTHER projects.
+
+    Claude Code keeps one folder per project in ~/.claude/projects. A folder
+    listing printed during this project put those names into the log, and
+    they are private. The names are read from that folder at runtime, so
+    they never appear in this public script.
+
+    For a folder like "-home-me-Desktop-notes-app" this hides
+      - the path form: "Desktop/notes-app", "Desktop-notes_app", ...
+      - the bare name "notes-app" (only if it is at least 5 characters and
+        shares no word with this project's own path, e.g. "pikada").
+    """
+    projects_dir = Path.home() / ".claude" / "projects"
+    if not projects_dir.is_dir():
+        return []
+    own = encode_path(REPO_ROOT)
+    own_words = {w.lower() for w in re.split(r"[^A-Za-z0-9]+", str(REPO_ROOT)) if w}
+    # Parent folders of this repo (/, /home, /home/me, /home/me/Desktop):
+    # their own Claude folders are not projects with a name to hide.
+    parents = {encode_path(p): p for p in REPO_ROOT.parents}
+    separator = r"[-_ .]"
+    name_ends = r"(?![-_.]?[A-Za-z0-9])"  # "Desktop/pikada" but not "Desktop/pikada_market"
+    patterns = []
+    for folder in projects_dir.iterdir():
+        name = folder.name
+        if not folder.is_dir() or name in parents or name == own or name.startswith(own + "-"):
+            continue
+        parent = max((p for p in parents if name.startswith(p + "-")), key=len, default=None)
+        if parent is None:
+            continue
+        words = [w for w in name[len(parent) + 1 :].split("-") if w]
+        if not words:
+            continue
+        body = separator.join(re.escape(w) for w in words)
+        parent_name = parents[parent].name
+        if parent_name:
+            patterns.append(re.compile(re.escape(parent_name) + r"[-/\\]" + body + name_ends, re.IGNORECASE))
+        if len("-".join(words)) >= 5 and not {w.lower() for w in words} & own_words:
+            patterns.append(re.compile(r"(?<![A-Za-z0-9])" + body + name_ends, re.IGNORECASE))
+    return patterns
+
+
+OTHER_PROJECTS = other_project_patterns()
+
+
 def redact(text: str) -> str:
     """Return `text` with private data and secrets replaced by placeholders."""
     text = SYSTEM_REMINDER_RE.sub("", text)
     text = text.replace(HOME_DIR, "~")
+    for pattern in OTHER_PROJECTS:
+        text = pattern.sub("[other project]", text)
     for word in PRIVATE_WORDS:
         text = re.sub(re.escape(word), "[private]", text, flags=re.IGNORECASE)
     text = EMAIL_RE.sub(

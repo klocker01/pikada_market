@@ -993,3 +993,23 @@ jobs:
 - **The fix:** `GET /api/ping` returns `{"status":"ok"}` and **never touches the database**. Render's health check and the cron job use it. Neon sleeps after 5 idle minutes and wakes in under a second for a real visitor.
 - **Proved by a test:** `DB::enableQueryLog()`, call `/api/ping`, expect an empty query log. I also checked that the same check *does* see the query of `/api/health`, so the test can really fail.
 - **Django comparison:** a view that returns `JsonResponse({"status": "ok"})` without touching any model, for the load balancer's health check. That's common practice: liveness ("is the process up?") vs. readiness ("can it reach the database?").
+
+---
+
+## Final security check: simple attacks and how the app stops them
+
+| Attack | What it means | How we stop it | Django equivalent |
+|---|---|---|---|
+| **IDOR** (Insecure Direct Object Reference) | Change `/orders/4` to `/orders/5` and see someone else's order | The query only searches **the logged-in user's own** orders: `$request->user()->orders()->findOrFail($id)`, so it returns 404, not 403 (it doesn't even reveal that the order exists) | `get_object_or_404(Order, pk=id, user=request.user)` |
+| **XSS** (Cross-Site Scripting) | Put `<img src=x onerror=...>` in your name or a search, so it runs as code in other people's browsers | React **escapes** everything put in `{}` and shows it as text. We never use `dangerouslySetInnerHTML`. SVG covers escape titles and send a CSP that forbids scripts | Templates auto-escape `{{ }}`; `mark_safe` is like `dangerouslySetInnerHTML` |
+| **SQL injection** | Type `' OR 1=1--` so it becomes part of the SQL | Eloquent and every raw piece use **placeholders** (`?`); the typed text is sent separately from the SQL | The ORM, or `cursor.execute(sql, [params])`, never f-strings |
+| **Open redirect** | `/login?redirect=https://evil.example` sends you to a fake site after login | `safeRedirect` allows only paths on our own site (`/...`, not `//` or `/\`) | `url_has_allowed_host_and_scheme()` in `LoginView` |
+| **Mass assignment** | Send `"id": 1` or `"is_admin": true` when registering | `#[Fillable(['name','email','password'])]` and `$request->validated()`: other fields are ignored | A `ModelForm` with `fields = [...]` |
+| **Price tampering** | Change the price in the request | The server takes prices from the database; the sent price is only compared | Never trust `request.POST['price']` |
+| **Password guessing** | Try thousands of passwords | 5 attempts per minute per email, 20 per IP; tokens expire after 7 days and only their hash is stored | `django-axes` or a rate limit |
+| **CORS** | A foreign website calls our API from a visitor's browser | Only the frontend's address is allowed | `django-cors-headers` with `CORS_ALLOWED_ORIGINS` |
+| **Clickjacking** (open) | Our page inside an invisible frame on another site | Not yet: needs `X-Frame-Options` or a CSP with `frame-ancestors` (waiting for a decision) | Django's `XFrameOptionsMiddleware` is **on by default**: a good point to mention |
+
+**How it was checked:** existing Pest tests (IDOR, tampered price, rate limit, token expiry), live requests (IDs 1–12 with the demo account, fake tokens, injection inputs, CORS), headless Chrome on a local copy (XSS in name, search and URL, open redirect), and `composer audit` / `npm audit` (0 known vulnerabilities).
+
+**Lesson:** Render's Cloudflare firewall blocked the injection inputs with 403 before they reached the app. So I repeated them against the local server: the app itself must be safe, not only the firewall in front of it.
