@@ -225,6 +225,40 @@ Environment variables:
 | [docs/INTERVIEW_NOTES.md](docs/INTERVIEW_NOTES.md) | Simple-English explanations of every part, plus practice questions |
 | [docs/ai-logs/](docs/ai-logs/) | Full conversation with the AI assistant used to build this project |
 
-## AI usage
+## How I used AI
 
-This project was built with the help of Claude Code (an AI coding assistant). The whole conversation is saved in [docs/ai-logs/](docs/ai-logs/), exported with `python3 scripts/export_conversation.py`, which removes private data and secrets.
+I built this project with **Claude Code**, an AI coding agent that works in my terminal: it reads the code, runs commands and writes files. I used no chat AI in the browser, so the **full AI history is in [docs/ai-logs/](docs/ai-logs/)**: every prompt and every answer, exported with `python3 scripts/export_conversation.py`. The script removes private data and secrets.
+
+### My workflow
+1. **Plan before code.** My first prompt gave the requirements and my stack (React + TypeScript + Vite, Laravel, PostgreSQL). I asked the AI to analyse it critically, tell me what I might have missed, and not do anything without my permission. Together we made a plan of 12 phases ([PROJECT_STATUS.md](docs/PROJECT_STATUS.md)).
+2. **One phase at a time, with my approval.** The AI shows a plan for the phase, I approve or change it, and then it builds. It may **suggest** ideas but not add them on its own. For example, I approved "Add to cart" on product cards and CI with README screenshots, and I turned down trending searches.
+3. **The AI proves its work.** It doesn't stop at "it compiles":
+   - backend tests (Pest, 105) and a GitHub Actions CI run on every push;
+   - scripted headless-Chrome runs of the whole purchase flow, locally and on the live site;
+   - keyboard tests and axe-core accessibility audits;
+   - screenshots at 320–1440 px, which it looks at itself.
+4. **I learn the code.** My background is Python/Django, so after every phase the AI explains the new code in simple English **with Django comparisons**. Then it asks me 3 questions, grades my answers, and saves model answers in [INTERVIEW_NOTES.md](docs/INTERVIEW_NOTES.md). That file is my study guide for explaining the code.
+5. **A living status document.** [PROJECT_STATUS.md](docs/PROJECT_STATUS.md) records every decision with its reason, every mistake with its fix, and the known issues. Outdated information is deleted, not kept.
+6. **The AI commits and pushes after each phase** (marked `Co-Authored-By: Claude`). Before every push it scans the changes for private data and secrets.
+
+### Who decided what
+| Me | The AI |
+|---|---|
+| Stack, scope and what to leave out | Wrote most of the code, the tests and the first drafts of the docs |
+| Approving each phase and each extra idea | Proposed the architecture, ideas and trade-offs for me to choose from |
+| No Eneba name or logo, plus the demo notice | Looked up facts I needed: hosting free-tier limits, library versions |
+| Setting up the hosting accounts and the keep-alive cron job | Tested everything and reported what failed |
+
+### Mistakes the AI made, and how they were caught
+The full list is in [PROJECT_STATUS.md → Mistakes & fixes](docs/PROJECT_STATUS.md). Some examples:
+- **Screenshots beat a passing check:** at 320 px, the ☰ button shrank to a dot. The automatic "wider than the screen" check passed, because nothing stuck out; the screenshot showed the problem. In the same way, the screenshots showed the footer still saying "Log in" to a logged-in user.
+- **Real data beat the first idea:** the first search version returned 48 results for "starfall steam". Manual testing and a failing test led to matching per word.
+- **Caught before deploy:** the seeder would have crashed on Render, because a package it needs was installed only on development machines.
+- **Its own test was wrong:** a keyboard test said the menu leaked focus. The result looked suspicious, and the test turned out to be pressing Enter incorrectly. The app was fine.
+- **Researched before acting:** keeping the free server awake with Render's health check on `/api/health` would have kept the database awake 24/7 and used up its free compute by mid-month. A database-free `/api/ping` solved it.
+- **Privacy:** an early log export still showed part of my email address inside a command. It was caught before pushing, and since then every push is scanned for private data and secrets.
+
+### Ground rules (the logs are public)
+- Never paste passwords or connection strings into the chat, because the logs are published.
+- Ask before publishing anything personal.
+- Don't create orders on the shared demo account on the live site; the live purchase test used its own throwaway account.

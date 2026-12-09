@@ -16,7 +16,8 @@
   - **cart → login → simulated payment → keys on the order page**, plus registration and order history;
   - checked at 320–1440 px, with a keyboard, and with axe-core (0 accessibility problems).
 - **CI:** GitHub Actions runs the 105 backend tests, code style, lint and the frontend build on every push (green on the first run).
-- **README** has a live link, a 2-minute tour and screenshots.
+- **README** has a live link, a 2-minute tour, screenshots and a "How I used AI" section.
+- **Live purchase tested** on 2026-12-09 in headless Chrome on the real site: register → cheapest product → Pay → order #5 shows the decrypted key; the order returns 401 without login and 404 to another user; 0 console errors. (The owner also bought successfully by hand.)
 - **Keep-alive:** cron-job.org calls `/api/ping` every 10 minutes (set up by the owner), so the free Render server doesn't sleep. `/api/ping` never touches the database, so Neon still sleeps when idle.
 - Demo account `demo@pikada.test` / `demo12345`.
 
@@ -147,6 +148,7 @@
 - **The cart belongs to the browser, not the account:** it stays after logout and isn't shared between devices. A server-side cart would need a new table and merge rules.
 - **Checkout needs HTTPS or localhost:** `crypto.randomUUID()` (the idempotency key) only exists on secure pages. Vercel is HTTPS; opening the dev server through a LAN IP over plain HTTP would fail.
 - **Public demo account:** anyone can log in with it and see its orders (fake keys only).
+- **The live database has test data:** the live purchase test left the account `qa-…@pikada.test` ("QA Test Buyer") with order #5 (one €4.29 key). Harmless; `shop:restock` refills stock.
 - **Stock between restarts:** checkouts are limited (10 per minute per user, 100 keys per order), and `shop:restock` refills emptied offers on every server start. A heavy buyer could still empty an offer until the next restart.
 - **Registration reveals whether an email is registered** ("email already taken"). Almost every site does this; hiding it would need email verification. For the same reason we don't equalize login response *timing* (unknown emails skip the password hash check, so they answer slightly faster).
 - **No automated frontend tests in the repository.** Every page was checked with scripted headless-Chrome runs (purchase flow, keyboard, axe-core, 4 widths; see ARCHITECTURE section 5), but those scripts aren't part of the repo. Vitest + Testing Library or Playwright tests could be added.
