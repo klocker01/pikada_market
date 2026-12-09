@@ -1,0 +1,151 @@
+.form {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.icon {
+  position: absolute;
+  left: var(--space-4);
+  top: 16px;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.input {
+  width: 100%;
+  height: 56px;
+  padding: 0 var(--space-4) 0 calc(var(--space-4) + 34px);
+  border: 1px solid rgb(255 255 255 / 0.85);
+  border-radius: 2px;
+  background: transparent;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+}
+
+/* The browser's own "clear" (x) button of type=search: hide it, Esc clears too. */
+.input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: var(--z-dropdown);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.list {
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+}
+
+.option {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+
+.option img {
+  width: 36px;
+  height: 48px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.option:hover,
+.active {
+  background: rgb(255 255 255 / 0.08);
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.price {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.soldOut {
+  color: var(--color-text-faint);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.message {
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.seeAll {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-primary);
+  font-weight: 600;
+  text-align: left;
+}
+
+.seeAll:hover {
+  background: rgb(255 255 255 / 0.06);
+}
+
+/* ---------- Phone overlay variant: no border, list fills the screen ---------- */
+
+.overlay {
+  flex-wrap: wrap;
+}
+
+.overlay .icon {
+  display: none;
+}
+
+.overlay .input {
+  height: 48px;
+  padding: 0 var(--space-2);
+  border: 0;
+  font-size: var(--text-lg);
+}
+
+.overlay .dropdown {
+  position: static;
+  flex-basis: 100%;
+  margin-top: var(--space-2);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.overlay .option {
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}

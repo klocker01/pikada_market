@@ -1,0 +1,70 @@
+/*
+ * Design tokens: every colour, size and font of the app in one place.
+ * Components use these variables, never raw values, so the whole look can
+ * be changed here. (Django comparison: like settings.py, but for CSS.)
+ *
+ * Colours were measured from pixels of the eneba.com screenshots that the
+ * project owner provided (see docs/ARCHITECTURE.md, "Design reference").
+ *
+ * Breakpoints (CSS can't use variables inside @media, so they are written
+ * out in each file):  phone < 768px  |  tablet 768-1023px  |  desktop >= 1024px
+ */
+:root {
+  /* Backgrounds, from light to dark violet */
+  --color-bg: #4618ac;            /* page background */
+  --color-bg-deep: #351183;       /* category bar, page sections */
+  --color-surface: #2c0e6c;       /* panels: summary, filters, buttons */
+  --color-surface-raised: #2f0f73;/* cart item cards */
+  --color-surface-dark: #1f0a4d;  /* product cards, active nav item */
+  --color-input: #230b56;         /* form fields */
+  --color-border: rgb(255 255 255 / 0.14);
+  --color-overlay: rgb(10 3 30 / 0.6);
+
+  /* Accents */
+  --color-primary: #fad318;       /* yellow call-to-action buttons */
+  --color-primary-hover: #ffe24d;
+  --color-on-primary: #12062e;    /* text on yellow */
+  --color-positive: #84e916;      /* discount %, savings */
+  --color-region: #23c299;        /* region label, e.g. GLOBAL */
+  --color-danger: #ff6b8b;        /* errors */
+
+  /* Text */
+  --color-text: #ffffff;
+  --color-text-muted: #c1b7d5;    /* secondary text */
+  --color-text-faint: #9d8fc0;    /* crossed-out prices, hints */
+
+  /* Typography (Montserrat is self-hosted: no request to Google) */
+  --font-sans: 'Montserrat Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.75rem;
+  --text-2xl: 2.25rem;
+
+  /* Spacing scale (4px steps) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Shapes and layers */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-pill: 999px;
+  --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.45);
+  --container-max: 1320px;
+  --container-padding: var(--space-4);
+  --z-header: 100;
+  --z-dropdown: 150;
+  --z-overlay: 200;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --container-padding: var(--space-6);
+  }
+}

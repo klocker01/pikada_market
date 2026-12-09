@@ -1,0 +1,42 @@
+.footer {
+  margin-top: var(--space-7);
+  padding: var(--space-6) 0;
+  background: var(--color-surface-dark);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.links a:hover {
+  color: var(--color-text);
+}
+
+.demoNote {
+  margin-top: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+
+.small {
+  margin-top: var(--space-3);
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+}

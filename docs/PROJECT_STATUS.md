@@ -1,20 +1,20 @@
 # Project status
 
 > Living document: where the project stands right now. Updated after every phase. Outdated information is **removed**, not kept.
-> **Last updated:** 2026-12-09 (Phase 6)
+> **Last updated:** 2026-12-09 (Phase 7)
 
 ## Current state
 
-- **Live:** frontend https://pikada-market.vercel.app (connected to the API), backend https://pikada-market-api.onrender.com/api/health.
-- **The backend API is complete** (Phases 1–6):
-  - store and search;
-  - accounts;
-  - checkout, key delivery and orders;
-  - the homepage layout with 6 block sources;
-  - automatic restock on start.
-- **Next:** the frontend. Phase 7 is the design system and layout, then the pages.
+- **Live:** frontend https://pikada-market.vercel.app, backend https://pikada-market-api.onrender.com/api/health.
+- **The backend API is complete** (Phases 1–6), with 101 tests.
+- **Phase 7 done (frontend foundation):**
+  - design tokens measured from the Eneba screenshots;
+  - responsive layout: header, category bar, phone side menu, footer with the demo notice;
+  - search with typo-tolerant suggestions on every page;
+  - routes for all pages (placeholders until Phases 8–9);
+  - our own logo.
+- **Next:** Phase 8, the homepage blocks, store with filters, and product page.
 - Demo account `demo@pikada.test` / `demo12345`.
-- 101 tests pass.
 
 ## Timeline
 
@@ -63,6 +63,13 @@
 | 2026-12-08 | `fakerphp/faker` moved from dev to production dependencies | The production server runs the seeder, which uses Faker; Docker installs without dev packages |
 | 2026-12-08 | Product covers are generated as SVG by `GET /api/covers/{slug}.svg` (no image files) | No copyrighted art, no files to store; strict CSP header so the SVG can't run scripts |
 | 2026-12-08 | Sessions default to the `array` driver (no stored sessions); app name defaults to "Pikada Market" | The API is stateless (Bearer tokens), so no DB write on every request; fewer Render variables needed |
+| 2026-12-09 | Colours measured from the pixels of the owner's Eneba screenshots, kept as CSS variables in `tokens.css` | Close to the Eneba look; one place to change it |
+| 2026-12-09 | Font: Montserrat, self-hosted (`@fontsource-variable/montserrat`) | The closest free match to Eneba's geometric font; self-hosting sends no visitor data to Google |
+| 2026-12-09 | React Router 8 (current version; `RouterProvider` comes from `react-router/dom`) and TanStack Query 5 | Routing and server-data caching as planned; checked the v8 changelog before using it |
+| 2026-12-09 | Own icons as inline SVG components; own logo (yellow tile with a key) | No icon library to download; the logo is clearly different from Eneba's |
+| 2026-12-09 | Breakpoints 768 / 1024 px; phone header is sticky, desktop header scrolls away | Phone users always reach search and cart; on desktop the tall header would waste space |
+| 2026-12-09 | Search box: 250 ms debounce, ≥ 2 characters, keeps the previous results while loading, ARIA combobox | Fewer API calls, no flicker, usable with a keyboard and a screen reader |
+| 2026-12-09 | API timeout 70 s and one automatic retry | Survives a Render cold start (about 1 minute) instead of failing |
 | 2026-12-09 | Homepage = `GET /api/home` (layout from `home_sections`) plus one provider class per block at `GET /api/home/blocks/{key}`; section `settings` become the block URL's query string | Nothing hardcoded in the frontend; blocks load independently; one source class can feed several rows (e.g. `category` for any category) |
 | 2026-12-09 | Homepage product rows show only in-stock products and link to the matching store page (`view_all_url`) | A homepage card should always be buyable; "View all" continues in the store |
 | 2026-12-09 | `shop:restock` on every server start: active offers that buyers emptied (< 2 keys, at least one sold) are refilled to 10. Seeded sold-out offers (never had keys) are kept sold out | The demo shop never runs empty, but the "sold out" display stays visible |
@@ -104,6 +111,7 @@
 - **Public demo account:** anyone can log in with it and see its orders (fake keys only).
 - **Stock between restarts:** checkouts are limited (10 per minute per user, 100 keys per order), and `shop:restock` refills emptied offers on every server start. A heavy buyer could still empty an offer until the next restart.
 - **Registration reveals whether an email is registered** ("email already taken"). Almost every site does this; hiding it would need email verification. For the same reason we don't equalize login response *timing* (unknown emails skip the password hash check, so they answer slightly faster).
+- **No automated frontend tests yet.** The layout and search were checked in headless Chrome at three sizes and with scripted typing and clicking. Automated UI tests (e.g. Vitest + Testing Library) could be added if time allows.
 - **Render's free server sleeps** after 15 min without visitors, and the first request then takes about 1 minute. The frontend shows a "waking up" message (built). A keep-alive pinger is optional.
 - **The Docker image can't be built locally** (Docker isn't installed), so the first real build happens on Render. If it fails, Render's build log shows why.
 

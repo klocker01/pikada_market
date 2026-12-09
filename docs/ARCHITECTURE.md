@@ -174,20 +174,53 @@ Code: `app/Services/CheckoutService.php`. Everything runs in **one database tran
 
 **Order access:** orders are always queried through `$request->user()->orders()`, so another user's order id gives 404. Key codes appear only in `GET /api/orders/{id}` and in the checkout answer.
 
-## 5. Frontend — planned
+## 5. Frontend: layout built (Phase 7), pages next
 
-- **Routes:** `/`, `/store`, `/product/:slug`, `/cart`, `/login`, `/register`; login required: `/checkout`, `/orders`, `/orders/:id`; plus a 404 page.
+- **Routes** (`src/router.tsx`, React Router 8):
+  - `/`, `/store`, `/product/:slug`, `/cart`, `/login`, `/register`;
+  - login required (guard in Phase 9): `/checkout`, `/orders`, `/orders/:id`;
+  - 404 page and an error boundary page.
+  - Every page renders inside `Layout` (header, page, footer).
 - **State:**
-  - Server data: TanStack Query (caching, loading and error states).
-  - Cart: React context + localStorage.
-  - Login: React context + token in localStorage.
-- **Styling:** CSS Modules, plus design tokens (colors, spacing, fonts) as CSS variables in one file.
-- **Responsive:**
-  - Phone: one-row header with ☰, logo, search, cart and user icons; full-screen search overlay; side menu; "Sort and filter" button that opens a filter panel; horizontal product cards.
-  - Tablet and desktop: full search bar and nav bar; product grid with 3–5 columns.
+  - Server data: TanStack Query (`src/api/queries.ts`). It caches by key, shares one request between components, retries once (helps while Render wakes up), and gives loading and error states.
+  - Cart: React context + localStorage (Phase 9).
+  - Login: React context + token in localStorage (Phase 9).
+- **API layer:**
+  - `src/api/client.ts`: one `fetch` wrapper. Its 70 s timeout survives a Render cold start, and `ApiError` carries `status`, `code` and `body`.
+  - `src/api/types.ts`: TypeScript types that mirror the Laravel API Resources.
+- **Styling:**
+  - CSS Modules, one `.module.css` per component, so class names can't clash.
+  - Design tokens in `src/styles/tokens.css`: colours measured from the screenshots, spacing, fonts, layers.
+  - Montserrat is self-hosted through `@fontsource-variable/montserrat`, so no request goes to Google.
+- **Layout components** (`src/components/layout/`):
+  - `Header`: logo, search, cart, account;
+  - `CategoryNav`: categories from `/api/catalog/filters`;
+  - `SideMenu`: phone;
+  - `Footer`: with the demo notice;
+  - `BackendStatus`: a banner shown only while the server wakes up or is unreachable.
+- **Search from anywhere** (`src/components/search/SearchBox.tsx`), in the header on tablet and desktop and in a full-screen overlay on phones:
+  - debounced (250 ms) suggestions from `/api/search/suggest`, keeping the old results visible while new ones load;
+  - Enter opens `/store?q=`;
+  - keyboard: ↑/↓/Enter/Esc;
+  - ARIA combobox roles.
+- **Responsive breakpoints:** phone < 768 px, tablet 768–1023 px, desktop ≥ 1024 px.
+  - **Phone:** one-row sticky header with ☰, logo, 🔍, 🛒, 👤; side menu; search overlay.
+  - **Tablet and desktop:** search bar plus a category bar. The header scrolls away with the page.
+- **Accessibility basics:** icon buttons have labels, a "Skip to content" link, visible focus outlines, Escape closes panels, focus moves into the side menu, reduced-motion support.
+- **Checked in a real browser:** headless Chrome at 1440 / 820 / 390 px, plus scripted typing and clicking through the Chrome DevTools Protocol (suggestions, keyboard navigation, no-match message, side menu, overlay).
 
 ### Design reference (from eneba.com screenshots)
-- **Colors:** violet background, darker violet cards and panels, yellow primary buttons ("Proceed to checkout"), green for positive notes (discount %, savings), teal/green region label ("GLOBAL"), white text. Exact values get sampled from the screenshots in the styling phase.
+- **Colours (measured from screenshot pixels):**
+  - page `#4618ac`;
+  - category bar `#341282` (token `#351183`);
+  - panels `#2c0e6c`;
+  - cart cards `#2f0f73`;
+  - product cards `#1f0a4d`;
+  - inputs `#230b56`;
+  - yellow buttons `#fad318`;
+  - discount/savings green `#84e916`;
+  - region label teal `#23c299`;
+  - muted text `#c1b7d5`.
 - **Phone product card:** cover on the left; title (2 lines max), region label, crossed-out old price + discount %, large current price, outlined "add to cart" button.
 - **Cart:** item card with "Sold by <seller>", quantity −/+, price, delete; summary card with the item count and a big total; full-width yellow CTA.
 - **Search overlay (phone):** back arrow, input, close ✕, then a list of suggestions.

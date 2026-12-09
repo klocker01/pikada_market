@@ -1,0 +1,38 @@
+.nav {
+  display: none;
+  background: var(--color-bg-deep);
+}
+
+@media (min-width: 768px) {
+  .nav {
+    display: block;
+  }
+}
+
+.list {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 var(--space-4);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.link:hover {
+  background: rgb(255 255 255 / 0.06);
+}
+
+.active,
+.active:hover {
+  background: var(--color-surface-dark);
+  color: var(--color-primary);
+}

@@ -583,3 +583,69 @@ class DealsBlock(ProductCarouselBlock):                   # same template-method
 
 ### Tests added (12, total 101)
 Layout order, data URLs, inactive and unknown sections; every seeded block loads from its URL; best sellers, deals, new releases and category rows; bad parameters (422) and unknown blocks (404); banners and categories; restock (refills only emptied offers, skips seeded sold-out and inactive ones, encrypted keys, safe to run twice).
+
+### Practice questions (Phase 6)
+
+**Q1. Why a layout first and then one request per block, instead of one big response?**
+All the data *is* needed, so it's not about skipping data. The reasons:
+1. **Independence:** each block loads and fails on its own. A slow or broken block shows its own loading or error state; the rest of the page works.
+2. **The layout is data:** the backend reorders, hides or adds blocks without a frontend deploy.
+3. **Reuse and caching:** each block URL is cached separately and could be reused on other pages.
+4. **Fast first paint:** the small layout answer arrives first, so the page structure (with placeholders) appears immediately.
+
+The trade-off is more HTTP requests (7 instead of 1). That's fine with HTTP/2 and caching.
+
+**Q2. Marketing wants "Popular software" between "Top deals" and "New releases". What changes?**
+**Only the database.** Insert one `home_sections` row: `type = product_carousel`, `title = "Popular software"`, `source = category`, `settings = {"category": "software", "limit": 12}`, with a `position` between the two rows.
+- No backend code: the `category` source already exists.
+- No frontend code: the `product_carousel` component already exists.
+
+Code changes only for a **new kind of data** (a new block class) or a **new look** (a new frontend component for a new `type`).
+
+**Q3. Why does the homepage show only in-stock products, while the store lists sold-out ones too?**
+- **Homepage = selling:** every card should lead to a purchase, so only buyable products.
+- **Store and search = finding things:** a buyer who searches for a specific game should learn that it exists here, even if it's sold out right now (it may come back), instead of thinking we never sell it.
+- Sold-out products are sorted last and shown without a price.
+
+---
+
+## Phase 7 — Frontend foundation (design system, layout, search)
+
+### Structure (React vs Django templates)
+| React (our code) | Django equivalent |
+|---|---|
+| `src/router.tsx`: `{ path: 'store', element: <StorePage /> }` | `urls.py`: `path("store/", store_view)` |
+| `Layout.tsx` with `<Outlet />` | `base.html` with `{% block content %}` |
+| A component (`Header.tsx`) | An `{% include "header.html" %}`, but with its own logic and state |
+| Props: `<Logo compact />` | Template context variables / `{% include ... with compact=True %}` |
+| `src/api/types.ts` | The shape of your serializer output |
+| TanStack Query cache | Django's cache framework, but in the browser, per data key |
+
+### Design system
+- **Design tokens** (`src/styles/tokens.css`): every colour, size, spacing step and font is a CSS variable (`--color-primary: #fad318`). Components only use variables, so the whole look changes in one file.
+- **The colours were measured** from pixels of the Eneba screenshots (Python + Pillow): page `#4618ac`, panels `#2c0e6c`, yellow buttons `#fad318`, green discounts `#84e916`, teal region label `#23c299`.
+- **CSS Modules:** `Header.module.css` with `.bar` becomes a unique class like `_bar_x7f2a` at build time. Two components can both use `.title` without clashing. (Django templates have no built-in scoping; you'd need naming conventions such as BEM.)
+- **Mobile first:** base CSS is for phones, and `@media (min-width: 768px)` adds tablet and desktop rules.
+
+### React concepts used (explained for a Python developer)
+- **`useState`:** a variable that, when changed, re-renders the component. `const [query, setQuery] = useState('')` is like an instance attribute whose setter also refreshes the screen.
+- **`useEffect`:** "run this after rendering, and clean up later". Used for the Escape-key listener and the scroll lock: add the listener, and return a function that removes it. Like a context manager's `__enter__` and `__exit__`.
+- **`useQuery`** (TanStack Query) for **server data**: `useQuery({ queryKey: ['search-suggest', term], queryFn: ... })`. It caches by key, removes duplicate requests (the side menu and the category bar share *one* `/catalog/filters` request), retries, and returns `{ data, isPending, isError }`.
+- **UI state vs server state:**
+  - `useState` holds things only the browser knows (is the menu open, what is typed);
+  - `useQuery` holds copies of backend data.
+- **Custom hooks** = reusable logic, like a Python helper function that can use other hooks: `useDebouncedValue`, `useOverlay`.
+
+### The search box (the most complex component)
+- **Debounce (250 ms):** wait until typing pauses before calling the API. Typing "starfall" doesn't send 8 requests, only one.
+- **`keepPreviousData`:** the old suggestions stay visible while new ones load, so the list doesn't flicker.
+- **Minimum 2 characters,** matching the API rule.
+- **Keyboard:** ↑/↓ move, Enter opens the highlighted product (or `/store?q=…` if none is highlighted), Esc closes.
+- **Accessibility:** ARIA combobox roles (`role="combobox"`, `aria-expanded`, `aria-activedescendant`), so screen readers announce the suggestions.
+- **The click trick:** clicking a suggestion would first blur the input, which closes the list before the click lands. `onMouseDown={e => e.preventDefault()}` keeps the focus, so the click works.
+
+### Other decisions
+- **React Router 8** is a new major version. I read its changelog first: `RouterProvider` moved to `react-router/dom`, and it needs Node ≥ 22.22, so `package.json` has `engines.node`.
+- **The fetch wrapper** uses a 70 s timeout and React Query retries once, so a sleeping Render server (about 1 minute to wake) doesn't make the first visit fail. `BackendStatus` shows "Waking up…" during that time.
+- **Self-hosted font, own inline SVG icons, own logo:** no third-party requests, and nothing copied from Eneba except the general style.
+- **Verified in a real browser:** headless Chrome screenshots at 1440 / 820 / 390 px, plus a small script using the Chrome DevTools Protocol that typed into the search, used the arrow keys and Enter, and opened and closed the menu and the overlay.

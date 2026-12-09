@@ -1,0 +1,94 @@
+/* Phone first: these rules are for small screens, @media blocks add the rest. */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  background: var(--color-bg);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 64px;
+}
+
+.logoLink {
+  flex-shrink: 0;
+  margin-right: auto; /* pushes the icons to the right edge */
+}
+
+.search {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.iconButton {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+
+.iconButton:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+}
+
+.accountLinks {
+  display: none;
+  gap: var(--space-2);
+  font-weight: 500;
+}
+
+.accountLinks a:hover {
+  color: var(--color-primary);
+}
+
+@media (min-width: 768px) {
+  .header {
+    position: static; /* on big screens the header scrolls away with the page */
+  }
+
+  .bar {
+    gap: var(--space-5);
+    height: 96px;
+  }
+
+  .phoneOnly {
+    display: none;
+  }
+
+  .logoLink {
+    margin-right: 0;
+  }
+
+  .search {
+    display: block;
+    flex: 1;
+    max-width: 700px;
+  }
+
+  .actions {
+    margin-left: auto;
+    gap: var(--space-3);
+  }
+}
+
+@media (min-width: 1024px) {
+  .accountLinks {
+    display: flex;
+  }
+}

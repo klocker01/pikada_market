@@ -25,7 +25,7 @@ Pikada Market is a marketplace for digital game keys, styled like eneba.com. Vis
 
 | Layer | Technology | Hosting (free tier) |
 |---|---|---|
-| Frontend | React + TypeScript + Vite, React Router, TanStack Query, CSS Modules | Vercel |
+| Frontend | React 19 + TypeScript + Vite, React Router 8, TanStack Query, CSS Modules, self-hosted Montserrat | Vercel |
 | Backend | PHP 8.5, Laravel, Laravel Sanctum (API tokens), Pest (tests) | Render (Docker) |
 | Database | PostgreSQL with the `pg_trgm` extension | Neon |
 

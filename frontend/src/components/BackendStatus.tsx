@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { fetchHealth } from '../api/health';
+import styles from './BackendStatus.module.css';
 
 /**
- * Shows whether the backend is reachable.
+ * A slim banner shown ONLY when the backend is slow or unreachable.
  *
  * Why it exists: Render's free server falls asleep after 15 minutes without
  * visitors, and the first request then takes up to a minute. Instead of a
@@ -13,13 +14,6 @@ type Status = 'checking' | 'waking' | 'ok' | 'error';
 
 /** After this delay we assume the server is asleep and show the "waking up" text. */
 const WAKING_HINT_AFTER_MS = 3000;
-
-const MESSAGES: Record<Status, string> = {
-  checking: 'Connecting to the API…',
-  waking: 'Waking up the free demo server… this can take up to a minute.',
-  ok: 'API and database are online ✓',
-  error: 'Could not reach the API.',
-};
 
 export default function BackendStatus() {
   const [status, setStatus] = useState<Status>('checking');
@@ -51,16 +45,22 @@ export default function BackendStatus() {
     };
   }, [attempt]);
 
-  function retry() {
-    setStatus('checking');
-    setAttempt((n) => n + 1);
-  }
+  if (status === 'ok' || status === 'checking') return null;
 
   return (
-    <p className={`backend-status backend-status--${status}`} role="status">
-      {MESSAGES[status]}{' '}
+    <p className={status === 'error' ? styles.error : styles.waking} role="status">
+      {status === 'waking'
+        ? 'Waking up the free demo server… the first load can take up to a minute.'
+        : 'Could not reach the server.'}
       {status === 'error' && (
-        <button type="button" onClick={retry}>
+        <button
+          type="button"
+          className={styles.retry}
+          onClick={() => {
+            setStatus('checking');
+            setAttempt((n) => n + 1);
+          }}
+        >
           Try again
         </button>
       )}
