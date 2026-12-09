@@ -1,0 +1,42 @@
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.link {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-weight: 700;
+}
+
+.link:hover {
+  background: var(--color-surface-dark);
+}
+
+.current,
+.current:hover {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.gap {
+  color: var(--color-text-faint);
+}
+
+.flip {
+  transform: rotate(180deg);
+}

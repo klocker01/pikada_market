@@ -1,0 +1,46 @@
+.price {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.old {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.old s {
+  color: var(--color-text-faint);
+}
+
+.discount {
+  color: var(--color-positive);
+  font-weight: 700;
+}
+
+.current {
+  font-size: var(--text-lg);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.from {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.large .current {
+  font-size: var(--text-xl);
+}
+
+.large .old {
+  font-size: var(--text-md);
+}
+
+.soldOut {
+  color: var(--color-text-faint);
+  font-weight: 700;
+}

@@ -1,0 +1,17 @@
+.page {
+  padding-bottom: var(--space-4);
+}
+
+.loading {
+  display: grid;
+  gap: var(--space-5);
+  padding-top: var(--space-5);
+}
+
+.skeletonHero {
+  height: 320px;
+}
+
+.skeletonRow {
+  height: 360px;
+}

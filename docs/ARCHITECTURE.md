@@ -102,7 +102,7 @@ Relations: a product has many offers; a seller has many offers; an offer has man
 | GET | `/api/orders` | ✅ | ✅ built. Own orders, newest first, 10 per page, **without** key codes |
 | GET | `/api/orders/{id}` | ✅ | ✅ built. One order **with** its keys; someone else's order → 404 |
 
-## 4. Main flows — planned
+## 4. Main flows
 
 ### 4.1 Homepage from backend blocks: built (Phase 6)
 1. **Layout.** The frontend calls `GET /api/home` and gets the active rows of `home_sections`, in `position` order:
@@ -112,7 +112,7 @@ Relations: a product has many offers; a seller has many offers; an offer has man
     {"id": 5, "type": "product_carousel", "title": "Popular gift cards", "source": "/api/home/blocks/category?category=gift-cards&limit=8"}]
    ```
    The section's `settings` JSON becomes the query string of its `source`. Sections with an unknown source are skipped.
-2. **Frontend (Phase 8).** A registry maps each `type` to a React component. Each component fetches its own `source` and has its own loading and error state, so one failing block doesn't break the page. Unknown types are skipped.
+2. **Frontend: built (Phase 8).** The `BLOCKS` map in `src/pages/HomePage.tsx` links each `type` to a component in `src/components/home/` (`hero_banner` → `HeroBanners`, `category_strip` → `CategoryStrip`, `product_carousel` → `ProductCarousel`). Each component fetches its own `source` and has its own skeleton and error state with a retry button, so one failing block doesn't break the page. Unknown types are skipped, and a product row with no items is hidden.
 3. **Backend.**
    - `App\Home\HomeBlockRegistry` maps each key to a provider class in `app/Home/Blocks/`. Each class implements `HomeBlock`: `rules()` for its query parameters (bad values → 422) and `data()`.
    - The product rows extend `ProductCarouselBlock`. They reuse `ProductBuilder`, show only in-stock products, and add a `view_all_url` to the matching store page.
@@ -174,7 +174,7 @@ Code: `app/Services/CheckoutService.php`. Everything runs in **one database tran
 
 **Order access:** orders are always queried through `$request->user()->orders()`, so another user's order id gives 404. Key codes appear only in `GET /api/orders/{id}` and in the checkout answer.
 
-## 5. Frontend: layout built (Phase 7), pages next
+## 5. Frontend: layout and catalog pages built (Phases 7–8), cart and account next
 
 - **Routes** (`src/router.tsx`, React Router 8):
   - `/`, `/store`, `/product/:slug`, `/cart`, `/login`, `/register`;
@@ -203,11 +203,32 @@ Code: `app/Services/CheckoutService.php`. Everything runs in **one database tran
   - Enter opens `/store?q=`;
   - keyboard: ↑/↓/Enter/Esc;
   - ARIA combobox roles.
+- **Pages built in Phase 8:**
+  - **Homepage** (`src/pages/HomePage.tsx`): block registry (see 4.1). The big banner rotates every 6 s, pauses on mouse hover or keyboard focus, and doesn't move for visitors with "reduce motion" on. Product rows scroll sideways with snap points; arrow buttons on desktop.
+  - **Store** (`src/pages/StorePage.tsx`, `src/components/store/`):
+    - **The URL is the single source of truth.** `useStoreParams` (`src/lib/useStoreParams.ts`) reads and writes the URL parameters, which have the same names as the API's (`q`, `category`, `platform=steam,xbox`, `region`, `min_price_cents`, `max_price_cents`, `in_stock`, `sort`, `page`). `useProducts` sends them unchanged to `GET /api/products`. A filtered page can be shared or bookmarked, and the Back button undoes a filter.
+    - Every filter change resets to page 1 and doesn't scroll the page. Checkboxes apply immediately; the price applies with a button, so typing "15" doesn't search for "1" first. Prices are typed in euros and stored in the URL in cents.
+    - Sort: "Best match" only appears while searching. Without a search term the default is "Most popular", the same rule as the backend.
+    - Active filters are removable chips, with "Clear all".
+    - While the next results load, the old ones stay visible but dimmed (`keepPreviousData`). Skeletons appear on the first load only.
+    - Empty result → a message with a spelling hint and a clear button. An invalid URL (API 422) → "Reset filters".
+    - Page numbers are real links (`?page=3`), so they work with "open in new tab".
+    - Phone and tablet: the sidebar is replaced by a "Sort and filter (n)" button that opens a full-screen panel. Filters apply live there too, and the bottom button shows "Show N results". Phone cards are horizontal (cover on the left).
+  - **Product page** (`src/pages/ProductPage.tsx`):
+    - breadcrumbs, cover, full title, region label, platform, and the price with "From" when several sellers sell it;
+    - **offer list** (`OfferList`): every seller's offer, cheapest first, with "Best price" on the first. Each offer shows the seller's rating and sales, stock ("Only N left" at 3 or fewer), and price;
+    - "Add to cart" buttons are visible but disabled until the cart exists (Phase 9);
+    - description and a details table (publisher, developer, release date, platform, region, category);
+    - a sold-out message when no seller has keys, and the 404 page for an unknown product.
+  - **Shared pieces:** `ProductCard`, `Price` (old price crossed out, green `-N%`), `RegionBadge`, `Breadcrumbs`, `Pagination`, `Skeleton`. Each page sets its browser-tab title with React 19's `<title>` tag.
 - **Responsive breakpoints:** phone < 768 px, tablet 768–1023 px, desktop ≥ 1024 px.
   - **Phone:** one-row sticky header with ☰, logo, 🔍, 🛒, 👤; side menu; search overlay.
   - **Tablet and desktop:** search bar plus a category bar. The header scrolls away with the page.
 - **Accessibility basics:** icon buttons have labels, a "Skip to content" link, visible focus outlines, Escape closes panels, focus moves into the side menu, reduced-motion support.
-- **Checked in a real browser:** headless Chrome at 1440 / 820 / 390 px, plus scripted typing and clicking through the Chrome DevTools Protocol (suggestions, keyboard navigation, no-match message, side menu, overlay).
+- **Checked in a real browser:** headless Chrome at 1440 / 820 / 390 px, plus scripted typing and clicking through the Chrome DevTools Protocol:
+  - Phase 7: suggestions, keyboard navigation, no-match message, side menu, overlay;
+  - Phase 8: all homepage blocks load; ticking a filter updates the URL and the list; the "Results found" count for 6 filter combinations matches the API exactly; price filter, page 2, empty result, invalid URL (422), the typo search "hollw crwn", the phone filter panel, product page, unknown product (404);
+  - the browser console showed no errors, warnings or failed requests.
 
 ### Design reference (from eneba.com screenshots)
 - **Colours (measured from screenshot pixels):**

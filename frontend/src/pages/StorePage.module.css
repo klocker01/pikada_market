@@ -1,0 +1,134 @@
+.page {
+  padding-top: var(--space-5);
+}
+
+.heading {
+  margin: var(--space-4) 0 var(--space-5);
+}
+
+.title {
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+@media (min-width: 768px) {
+  .title {
+    font-size: var(--text-2xl);
+  }
+}
+
+.count {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.layout {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.sidebar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .layout {
+    grid-template-columns: 240px 1fr;
+  }
+
+  .sidebar {
+    display: block;
+  }
+}
+
+.sidebarSkeleton {
+  height: 600px;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Phone/tablet: filters live in the panel behind this button. */
+@media (min-width: 1024px) {
+  .filterButton {
+    display: none;
+  }
+
+  .sort {
+    margin-left: auto;
+  }
+}
+
+/* The sort dropdown is inside the panel on phones. */
+@media (max-width: 767px) {
+  .sort {
+    display: none;
+  }
+}
+
+.grid {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity 0.15s;
+}
+
+.grid[data-loading] {
+  opacity: 0.55;
+}
+
+@media (min-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 1200px) {
+  .grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.cardSkeleton {
+  height: 140px;
+}
+
+@media (min-width: 768px) {
+  .cardSkeleton {
+    height: auto;
+    aspect-ratio: 3 / 5;
+  }
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.emptyTitle {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.emptyText {
+  color: var(--color-text-muted);
+}

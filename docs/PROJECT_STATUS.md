@@ -1,19 +1,19 @@
 # Project status
 
 > Living document: where the project stands right now. Updated after every phase. Outdated information is **removed**, not kept.
-> **Last updated:** 2026-12-09 (Phase 7)
+> **Last updated:** 2026-12-09 (Phase 8)
 
 ## Current state
 
 - **Live:** frontend https://pikada-market.vercel.app, backend https://pikada-market-api.onrender.com/api/health.
 - **The backend API is complete** (Phases 1–6), with 101 tests.
-- **Phase 7 done (frontend foundation):**
-  - design tokens measured from the Eneba screenshots;
-  - responsive layout: header, category bar, phone side menu, footer with the demo notice;
+- **Frontend so far (Phases 7–8):**
+  - responsive layout with our own logo, Eneba-like colours, and the demo notice in the footer;
   - search with typo-tolerant suggestions on every page;
-  - routes for all pages (placeholders until Phases 8–9);
-  - our own logo.
-- **Next:** Phase 8, the homepage blocks, store with filters, and product page.
+  - **homepage built from the backend blocks** (banners, categories, product rows);
+  - **store** with filters (category, platform, region, price, in stock), sorting, search results, chips and pages; all of it lives in the URL;
+  - **product page** with every seller's offer.
+- **Next:** Phase 9: cart, login/register, checkout and orders pages. The "Add to cart" buttons are already on the product page but stay disabled until then.
 - Demo account `demo@pikada.test` / `demo12345`.
 
 ## Timeline
@@ -32,9 +32,9 @@
 | 3 | Catalog & search API (+ tests) | ✅ done |
 | 4 | Auth API (+ tests) | ✅ done |
 | 5 | Checkout, keys, orders API (+ tests) | ✅ done |
-| 6 | Homepage block endpoints | ⬜ |
-| 7 | Frontend design system + layout (header, nav, footer, demo bar, phone menu, search overlay) | ⬜ |
-| 8 | Frontend: homepage, store, product page | ⬜ |
+| 6 | Homepage block endpoints | ✅ done |
+| 7 | Frontend design system + layout (header, nav, footer, demo bar, phone menu, search overlay) | ✅ done |
+| 8 | Frontend: homepage, store, product page | ✅ done |
 | 9 | Frontend: cart, login/register, checkout, orders | ⬜ |
 | 10 | Responsive/accessibility polish, final docs | ⬜ |
 | 11 | Optional if time is left: GitHub Actions CI, extras | ⬜ |
@@ -91,6 +91,14 @@
 | 2026-12-09 | Product page shows only active offers with stock; never key codes | Buyers can only choose deliverable offers; keys are secret until purchase |
 | 2026-12-09 | Laravel strict mode outside production | Catches N+1 queries, missing attributes and mass-assignment mistakes in tests |
 | 2026-12-09 | Public demo account `demo@pikada.test` / `demo12345` (requested by the owner), created by an idempotent seeder | Reviewers can test checkout without registering |
+| 2026-12-09 | Store filters, sort, search and page live in the URL, with the same parameter names as the API | Shareable links, a working Back button, and the URL can be passed straight to the API |
+| 2026-12-09 | Checkbox and radio filters apply immediately; the price range applies with a button | Instant feedback, but no search for "1" while typing "15" |
+| 2026-12-09 | Homepage: a `type` → component map; each block loads and fails on its own; unknown types skipped; empty product rows hidden; a failed category strip is hidden without an error (the category bar has the same links) | The backend controls the page; one broken block doesn't break the rest |
+| 2026-12-09 | Banner rotates every 6 s, pauses on mouse hover or keyboard focus, and stays still for "reduce motion" users | Moving content must be stoppable (accessibility) |
+| 2026-12-09 | While new store results load, the old ones stay visible but dimmed; skeletons only on the first load | No flashing empty grid on every filter click |
+| 2026-12-09 | Phone store: a "Sort and filter (n)" full-screen panel instead of the sidebar, plus horizontal product cards | Matches the Eneba phone layout; the sidebar doesn't fit on a phone |
+| 2026-12-09 | Page numbers are real links (`?page=N`), not buttons | Each page has its own URL and can be opened in a new tab |
+| 2026-12-09 | Product page "Add to cart" buttons shown but disabled until Phase 9 | The layout is final now; a button that does nothing would look broken |
 | 2026-12-08 | Commits use author `klocker01` with the GitHub no-reply email (set for this repo only); the first 4 local commits were rewritten before the first push | Keeps the owner's real email out of the public history |
 
 ## Mistakes & fixes
@@ -104,6 +112,8 @@
 | 2026-12-09 | Search: the first version (whole phrase, threshold 0.4) returned 48 results for "starfall steam" and 57 for "star", because "star"/"steam" share their start. Caught by manual testing on real data and by a failing test. | Matching per word with strict word similarity ≥ 0.25, a threshold chosen from measured scores ("star" now 12 results). Tests guard against false matches. |
 | 2026-12-08 | Product covers: long names overflowed the picture (font too big). Found by rendering sample covers in headless Chrome. | The font size now adapts to the longest line, so the text always fits. |
 | 2026-12-08 | The seeder would have crashed on Render, because Faker was a dev-only package and the Docker image installs without dev packages. Caught before deploy. | Faker moved to production dependencies; a production-style install (`composer install --no-dev`) + seed was tested locally. |
+| 2026-12-09 | The phase table still showed Phases 6 and 7 as not done after they were finished. | Fixed in Phase 8. The table is now checked at every doc update. |
+| 2026-12-09 | Store: with `sort=relevance` in the URL but no search term, the sort menu showed the wrong option; and the phone button "Sort and filter (n)" didn't count a filter with only a maximum price. Found while reviewing the code before the commit. | The frontend now uses the backend's rule (no search term → "Most popular"); the counter counts the price range once if either limit is set. Both were rechecked in the browser. |
 | 2026-12-08 | First Render deploy failed: `connection to 127.0.0.1:5432 … database "laravel"`. `DB_URL` was not set on Render, so Laravel used its built-in defaults. | Set `DB_URL` (exact name) in Render → Environment. `start.sh` now stops with a clear "DB_URL is not set" message instead of the confusing connection error. |
 
 ## Known issues / risks
@@ -111,13 +121,14 @@
 - **Public demo account:** anyone can log in with it and see its orders (fake keys only).
 - **Stock between restarts:** checkouts are limited (10 per minute per user, 100 keys per order), and `shop:restock` refills emptied offers on every server start. A heavy buyer could still empty an offer until the next restart.
 - **Registration reveals whether an email is registered** ("email already taken"). Almost every site does this; hiding it would need email verification. For the same reason we don't equalize login response *timing* (unknown emails skip the password hash check, so they answer slightly faster).
-- **No automated frontend tests yet.** The layout and search were checked in headless Chrome at three sizes and with scripted typing and clicking. Automated UI tests (e.g. Vitest + Testing Library) could be added if time allows.
+- **No automated frontend tests yet.** Every page was checked in headless Chrome at three sizes, with scripted typing and clicking, and with the result counts compared against the API (see ARCHITECTURE section 5). Automated UI tests (e.g. Vitest + Testing Library) could be added if time allows.
 - **Render's free server sleeps** after 15 min without visitors, and the first request then takes about 1 minute. The frontend shows a "waking up" message (built). A keep-alive pinger is optional.
 - **The Docker image can't be built locally** (Docker isn't installed), so the first real build happens on Render. If it fails, Render's build log shows why.
 
 ## Ideas waiting for a decision
 
 - "Trending searches" list in the search overlay (Eneba has it). Could come from a backend endpoint.
+- "Add to cart" directly on product cards (Eneba's phone cards have it). The card API would need the cheapest offer's id (`cheapest_offer_id`). Otherwise buyers add from the product page only.
 
 
 ## Deployment

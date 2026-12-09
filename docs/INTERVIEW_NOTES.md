@@ -649,3 +649,104 @@ Code changes only for a **new kind of data** (a new block class) or a **new look
 - **The fetch wrapper** uses a 70 s timeout and React Query retries once, so a sleeping Render server (about 1 minute to wake) doesn't make the first visit fail. `BackendStatus` shows "Waking up…" during that time.
 - **Self-hosted font, own inline SVG icons, own logo:** no third-party requests, and nothing copied from Eneba except the general style.
 - **Verified in a real browser:** headless Chrome screenshots at 1440 / 820 / 390 px, plus a small script using the Chrome DevTools Protocol that typed into the search, used the arrow keys and Enter, and opened and closed the menu and the overlay.
+
+### Practice questions (Phase 7)
+
+**Q1. The search box waits 250 ms after you stop typing before asking the API. Why? What would happen without that wait?**
+Without the wait, every key press sends a request: typing "starfall" sends 8 requests, and 7 of them are for half-words nobody wants ("s", "st", "sta"…).
+- **Server load:** 8× more API and database work for each person typing.
+- **Flicker and wrong order:** the list jumps on every letter. An older, slower answer could even arrive after the newer one and show results for "sta" while the box says "starfall".
+- **Rate limits:** a fast typist could hit the API's request limit.
+
+With the 250 ms debounce, only the final word is sent. Same idea as not calling `.save()` on every keystroke in a Django form.
+
+**Q2. In our app, what's the difference between data kept with `useState` and data kept with `useQuery`? Give one example of each.**
+- **`useState` = UI state:** something only this browser tab knows, which doesn't exist on the server. Examples: is the phone menu open, what is typed in the search box, which suggestion is highlighted. It's lost when the component disappears.
+- **`useQuery` = server state:** a **cached copy of backend data**. Examples: the categories from `/api/catalog/filters`, the search suggestions, a product. It gives caching by key (the category bar and the side menu share one request), loading and error states, retries, and refetching.
+- **Rule of thumb:** if the data comes from the API → `useQuery`; if only the screen needs it → `useState`. Copying API data into `useState` by hand loses the caching and the loading and error handling.
+
+**Q3. Why keep colours as variables in `tokens.css` and use CSS Modules, instead of writing colours and plain class names directly in each component?**
+Two different problems:
+1. **Tokens (CSS variables) = one source of truth for the design.** `--color-primary: #fad318` is defined once and used in 30 places. Changing the brand yellow is a one-line change, and every button, badge and link keeps exactly the same shade (no `#fad318` vs `#fbd31a` drift). Like Django `settings.py` constants instead of magic numbers.
+2. **CSS Modules = no class-name clashes.** `.title` in `Header.module.css` becomes `_title_x7f2a` at build time, so `ProductCard`'s `.title` can't accidentally restyle the header. Each component's styles stay private to it, so styles can be deleted or changed safely.
+
+---
+
+## Phase 8 — Homepage, store with filters, product page
+
+### How the pages get their data
+```
+HomePage   GET /api/home -> for each section: BLOCKS[section.type] -> that component fetches section.source
+StorePage  URL ?category=games&platform=steam,xbox&page=2  ->  GET /api/products?same-parameters  ->  grid
+ProductPage /product/:slug  ->  GET /api/products/{slug}  ->  details + offers
+```
+
+### 1. Homepage: block registry (`src/pages/HomePage.tsx`)
+```tsx
+const BLOCKS: Record<string, ComponentType<{ section: HomeSection }>> = {
+  hero_banner: HeroBanners,
+  category_strip: CategoryStrip,
+  product_carousel: ProductCarousel,
+};
+
+{sections?.map((section) => {
+  const Block = BLOCKS[section.type];
+  return Block ? <Block key={section.id} section={section} /> : null;   // unknown type -> skipped
+})}
+```
+```python
+# Django equivalent: choose a template per block type
+BLOCK_TEMPLATES = {"hero_banner": "home/hero.html", "product_carousel": "home/carousel.html"}
+{% for section in sections %}{% include section.template %}{% endfor %}
+```
+- The **backend** decides WHICH blocks and in WHAT order; this map only decides how each type LOOKS. It's the frontend half of the Phase 6 registry.
+- **Each block calls `useHomeBlock(section.source)` itself,** so it has its own skeleton and its own error box with "Try again". One broken block doesn't break the page.
+- An empty product row (everything sold out) hides itself.
+- **Banner slider:** `useEffect` + `setInterval` every 6 s. The cleanup function (`clearInterval`) runs when the slider is paused or removed. It pauses on mouse hover and keyboard focus, and never moves for users with "reduce motion" on (accessibility: moving content must be stoppable).
+
+### 2. Store: the URL is the state (`src/lib/useStoreParams.ts`)
+```tsx
+const [params, setParams] = useSearchParams();      // like Django's request.GET, but writable
+update({ platform: 'steam,xbox' });                 // -> URL becomes /store?platform=steam,xbox
+const products = useProducts(params);               // queryKey ['products', 'platform=steam,xbox']
+```
+```python
+# Django equivalent: a filter form that submits with GET
+def store(request):
+    form = StoreFilterForm(request.GET)              # the URL is the state
+    qs = Product.objects.filter_from(form.cleaned_data)
+    page = Paginator(qs, 24).get_page(request.GET.get("page"))
+```
+- **Why the URL and not `useState`?** A filtered page can be shared or bookmarked, the Back button undoes a filter, and a refresh keeps the filters. The parameter names are the API's names, so the URL is passed to the API unchanged.
+- **The list "reacts" to the URL:** a filter only changes the URL. `useProducts` sees a new query key and fetches. No "apply filters" code in each checkbox.
+- **Every filter change resets to page 1** (page 5 of a smaller result may not exist), and `preventScrollReset` keeps the page from jumping to the top.
+- **Price:** typed in euros and stored in cents. It applies with a button, not on each key, so typing "15" doesn't search for "1" first. (The same reason as the search debounce.)
+- **`keepPreviousData`:** while the next results load, the old grid stays visible but dimmed (`opacity`, plus `aria-busy` for screen readers). Skeletons appear only on the very first load, so no blank flash on every click.
+- **States:** loading (skeleton), error (retry), **422** (someone edited the URL by hand → "Reset filters"), empty (spelling hint + "Clear search and filters").
+- **Sort:** "Best match" appears only while searching. Without a search term the default is "Most popular", the same rule as the backend.
+- **Pagination = real links** (`<Link to="?page=3">`), not buttons, so "open in new tab" works. Like Django's `?page=3` links.
+- **Phone:** the sidebar becomes a full-screen "Sort and filter (n)" panel (role `dialog`, Escape closes it, focus moves inside). The bottom button shows "Show 88 results" from the live count.
+
+### 3. Product page and offers
+- **Every seller's offer, cheapest first** (the API sorts them): seller name, rating, sales count, stock ("Only 2 left" at 3 or fewer), price, and a "Best price" label on the first one. This is what makes it a **marketplace**: the same key from several sellers.
+- The price shows **"From €47.69"** when there is more than one seller.
+- **404** from the API → the normal "page not found" page. Sold out → a message instead of offers.
+- "Add to cart" is already in the layout but **disabled until Phase 9** builds the cart.
+- **Release dates are formatted in UTC:** `"2025-03-14"` parsed as a date would otherwise show 13 March for visitors west of London.
+
+### React ideas used in this phase
+- **Component composition:** `ProductCard` is reused by the homepage rows and the store grid (`layout="responsive"` turns it sideways on phones). `Price` is reused by the card and the product page.
+- **`key` to reset a component:** `<PriceFilter key={minPrice + '-' + maxPrice} />`. When "Clear all" changes the URL, the key changes, so React builds a fresh form with empty inputs. The same trick replays the banner's fade-in.
+- **`useRef`:** a handle to a real DOM element. It's used to scroll the product row (`track.current.scrollBy(...)`) and to focus the panel's close button. It's like `document.getElementById`, but safe inside React.
+- **`useId`:** a unique id for `aria-labelledby`, so each carousel `<section>` is announced by its heading ("Best sellers").
+- **React 19 `<title>`:** writing `<title>` inside a page component sets the browser tab title, with no extra library.
+
+### How it was checked
+- `npm run build` (TypeScript + Vite) and `oxlint`: no errors.
+- Headless Chrome at 1440 / 820 / 390 px, plus a script that clicked filters and pages:
+  - the "Results found" count for 6 filter combinations **matched the API exactly** (125, 68, 18, 45, 5, 88);
+  - all blocks loaded; empty, 422 and 404 states worked; the typo search "hollw crwn" found 5 results;
+  - **0 console errors and 0 failed requests**.
+- **Two bugs found in my own review and fixed before committing:**
+  - `sort=relevance` without a search term made the sort menu show the wrong option;
+  - the phone filter counter ignored a filter with only a maximum price.

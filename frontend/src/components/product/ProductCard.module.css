@@ -1,0 +1,64 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid transparent;
+  background: var(--color-surface-dark);
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.card:hover {
+  border-color: var(--color-region);
+  transform: translateY(-2px);
+}
+
+.cover img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-height: 2.5em; /* two lines, so cards in a row line up */
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.price {
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+/* Phone store list: cover left, text right (like Eneba's mobile list). */
+@media (max-width: 767px) {
+  .responsive {
+    flex-direction: row;
+  }
+
+  .responsive .cover {
+    flex: 0 0 96px;
+  }
+
+  .responsive .body {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .responsive .title {
+    min-height: 0;
+  }
+}

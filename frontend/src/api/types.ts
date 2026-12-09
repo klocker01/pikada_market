@@ -66,3 +66,24 @@ export type HomeSection = {
   title: string | null;
   source: string;
 };
+
+/* ---------- Homepage block data (GET /api/home/blocks/{key}) ---------- */
+
+export type Banner = {
+  id: number;
+  title: string;
+  subtitle: string | null;
+  cta_text: string | null;
+  link_url: string;
+  background_color: string;
+  image_url: string | null;
+};
+
+/** hero_banner block: big rotating banners + small side tiles. */
+export type BannersBlockData = { main: Banner[]; side: Banner[] };
+
+/** category_strip block. */
+export type CategoryTile = { slug: string; name: string; icon: string; link_url: string };
+
+/** product_carousel block. */
+export type CarouselBlockData = { items: ProductCard[]; view_all_url: string };
