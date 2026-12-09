@@ -1,0 +1,96 @@
+# Continuous integration: on every push and pull request, GitHub starts two
+# fresh Linux machines and checks that the project still works.
+#   backend:  Laravel tests (Pest) against a real PostgreSQL, plus code style (Pint)
+#   frontend: type check + production build (tsc + Vite), plus lint (oxlint)
+# A red X on a commit means something broke; Vercel and Render still deploy,
+# so the check is a warning light, not a gate.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch cancels the older, still-running check.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend tests (PHP 8.5, PostgreSQL 18)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    # A throwaway PostgreSQL next to the job, like the local test database.
+    # The official image includes pg_trgm (a migration turns it on).
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: pikada
+          POSTGRES_PASSWORD: pikada
+          POSTGRES_DB: pikada_market_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pikada"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, pgsql, mbstring
+          coverage: none
+
+      - name: Install Composer packages
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      # .env.example already points at 127.0.0.1 with user/password "pikada";
+      # phpunit.xml switches the database to pikada_market_test.
+      # APP_KEY is needed because license keys are stored encrypted.
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Code style (Pint)
+        run: vendor/bin/pint --test
+
+      - name: Tests (Pest)
+        run: php artisan test
+
+  frontend:
+    name: Frontend build and lint (Node 22)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install npm packages
+        run: npm ci
+
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      - name: Type check and production build (tsc + Vite)
+        run: npm run build
