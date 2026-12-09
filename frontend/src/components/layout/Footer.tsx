@@ -1,10 +1,13 @@
 import { Link } from 'react-router';
+import { useAuth } from '../../auth/useAuth';
 import Logo from '../Logo';
 import { Container } from '../ui/Container';
 import styles from './Footer.module.css';
 
 /** Bottom of every page, with the required demo notice. */
 export default function Footer() {
+  const { user } = useAuth();
+
   return (
     <footer className={styles.footer}>
       <Container>
@@ -15,7 +18,7 @@ export default function Footer() {
               <li><Link to="/store">Store</Link></li>
               <li><Link to="/cart">Cart</Link></li>
               <li><Link to="/orders">My orders</Link></li>
-              <li><Link to="/login">Log in</Link></li>
+              {!user && <li><Link to="/login">Log in</Link></li>}
             </ul>
           </nav>
         </div>

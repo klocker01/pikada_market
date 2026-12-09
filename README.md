@@ -127,7 +127,7 @@ cd backend && ./vendor/bin/pest
 
 Backend tests run against the separate `pikada_market_test` PostgreSQL database (not SQLite), because the app uses Postgres-only features (`pg_trgm` search, row locks). Each test runs inside a transaction that is rolled back afterwards.
 
-Current coverage (101 tests):
+Current coverage (104 tests):
 - **homepage:** layout order and URLs, every seeded block loads from its source, best sellers / deals / new releases / category rows, banners, categories, bad parameters;
 - **restock:** refills emptied offers only, leaves seeded sold-out and inactive offers alone, keys encrypted, safe to run twice;
 - **checkout and key delivery:**
@@ -141,7 +141,7 @@ Current coverage (101 tests):
 - **orders:** only your own orders; keys only on the order page; another user's order → 404 (IDOR); unknown ids;
 - **cart quote:** current prices, problems per line, totals, validation;
 - **login and registration:** working tokens, hashed passwords, email normalization, duplicates, validation, identical login errors, brute-force lockout (429), demo account, JSON 401 on protected routes, per-device logout, 7-day expiry, tokens stored hashed;
-- **store list:** prices, sold-out handling, every filter and sort, paging, invalid input;
+- **store list:** prices, the cheapest offer's id for "Add to cart" on cards, sold-out handling, every filter and sort, paging, invalid input;
 - **typo-tolerant search:** typos, partial names, word order, no false matches, `%`/`_` escaping, suggestions;
 - **product page:** offers sorted by price, no key codes leaked, 404;
 - **demo data:** complete catalog, encrypted keys, no duplicates, demo account;

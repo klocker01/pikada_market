@@ -1,4 +1,5 @@
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -39,9 +40,33 @@
   line-height: 1.25;
 }
 
+/* The title link covers the whole card, so a click anywhere opens the product. */
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.link:focus-visible {
+  outline: none;
+}
+
+.link:focus-visible::after {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
 .price {
   margin-top: auto;
   padding-top: var(--space-2);
+}
+
+/* Above the stretched link, so it gets its own clicks. */
+.add {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  margin-top: var(--space-2);
 }
 
 /* Phone store list: cover left, text right (like Eneba's mobile list). */

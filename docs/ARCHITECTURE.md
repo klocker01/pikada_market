@@ -90,7 +90,7 @@ Relations: a product has many offers; a seller has many offers; an offer has man
 | GET | `/api/home` | – | ✅ built. Homepage layout: active blocks in order, each `{id, type, title, source}` where `source` is the URL of its data |
 | GET | `/api/home/blocks/{key}` | – | ✅ built. Data for one block. Keys: `banners`, `categories`, `bestsellers`, `deals`, `new-releases`, `category` (`?category=slug`). Product rows accept `?limit=` (1–24, default 12) and return `{items, view_all_url}` |
 | GET | `/api/catalog/filters` | – | ✅ built. Filter options: categories, platforms, regions, price range, sort options with labels |
-| GET | `/api/products` | – | ✅ built. Store list. Query: `q`, `category`, `platform` (comma list), `region` (comma list), `min_price_cents`, `max_price_cents`, `in_stock=1`, `sort` (relevance, popular, price_asc, price_desc, newest, discount), `page`, `per_page` (max 48) |
+| GET | `/api/products` | – | ✅ built. Store list. Each card has `price_cents` and `cheapest_offer_id` (the cheapest in-stock offer; same price → lower id, the same order as the product page). Query: `q`, `category`, `platform` (comma list), `region` (comma list), `min_price_cents`, `max_price_cents`, `in_stock=1`, `sort` (relevance, popular, price_asc, price_desc, newest, discount), `page`, `per_page` (max 48) |
 | GET | `/api/products/{slug}` | – | ✅ built. Product details plus in-stock seller offers (cheapest first, with stock and seller rating) |
 | GET | `/api/search/suggest?q=` | – | ✅ built. Up to 6 typo-tolerant suggestions (`q`: at least 2 characters) |
 | POST | `/api/cart/quote` | – | ✅ built. Body `{items: [{offer_id, quantity}]}` (max 20 lines, quantity 1–5). Returns current prices, stock, a `problem` per line (`unavailable`, `sold_out`, `not_enough_stock`), the total and `can_checkout` |
@@ -174,17 +174,22 @@ Code: `app/Services/CheckoutService.php`. Everything runs in **one database tran
 
 **Order access:** orders are always queried through `$request->user()->orders()`, so another user's order id gives 404. Key codes appear only in `GET /api/orders/{id}` and in the checkout answer.
 
-## 5. Frontend: layout and catalog pages built (Phases 7–8), cart and account next
+## 5. Frontend: built (Phases 7–9)
 
 - **Routes** (`src/router.tsx`, React Router 8):
   - `/`, `/store`, `/product/:slug`, `/cart`, `/login`, `/register`;
-  - login required (guard in Phase 9): `/checkout`, `/orders`, `/orders/:id`;
+  - login required: `/checkout`, `/orders`, `/orders/:id`. They sit inside `RequireAuth` (`src/auth/RequireAuth.tsx`), which sends guests to `/login?redirect=/checkout` (like Django's `@login_required` with `?next=`). The API checks the token too; the guard only avoids showing a page that can't work;
   - 404 page and an error boundary page.
   - Every page renders inside `Layout` (header, page, footer).
 - **State:**
   - Server data: TanStack Query (`src/api/queries.ts`). It caches by key, shares one request between components, retries once (helps while Render wakes up), and gives loading and error states.
-  - Cart: React context + localStorage (Phase 9).
-  - Login: React context + token in localStorage (Phase 9).
+  - **Cart** (`src/cart/`): React context + localStorage (`pikada.cart`). It stores **only offer ids and quantities**. Prices, titles and stock always come from `POST /api/cart/quote`, so an old price in the browser can never be charged. Limits match the API (20 offers × 5 keys). Other tabs follow changes through the `storage` event.
+  - **Login** (`src/auth/`): React context + `{token, user}` in localStorage (`pikada.session`).
+    - `client.ts` adds `Authorization: Bearer <token>` to every request.
+    - Any **401** to a request that carried a token logs out (expired or revoked token).
+    - On page load, the saved token is checked once with `GET /auth/me`. A network error keeps the session, because the server may only be waking up.
+    - **Logout** clears the screen immediately and revokes the token in the background. It deletes every cached query under the key `account` (orders and key codes), so the next person on that browser can't see them.
+    - Logging in or out in one tab is followed by the other tabs.
 - **API layer:**
   - `src/api/client.ts`: one `fetch` wrapper. Its 70 s timeout survives a Render cold start, and `ApiError` carries `status`, `code` and `body`.
   - `src/api/types.ts`: TypeScript types that mirror the Laravel API Resources.
@@ -221,6 +226,19 @@ Code: `app/Services/CheckoutService.php`. Everything runs in **one database tran
     - description and a details table (publisher, developer, release date, platform, region, category);
     - a sold-out message when no seller has keys, and the 404 page for an unknown product.
   - **Shared pieces:** `ProductCard`, `Price` (old price crossed out, green `-N%`), `RegionBadge`, `Breadcrumbs`, `Pagination`, `Skeleton`. Each page sets its browser-tab title with React 19's `<title>` tag.
+- **Pages built in Phase 9:**
+  - **Add to cart:** on every product card (the card's `cheapest_offer_id`) and on every offer of the product page. The button shows "✓ Added" for 2 seconds, and the header badge counts the keys.
+    - HTML doesn't allow a button inside a link, so the card is an `<article>`. Its title link is stretched over the whole card with CSS (`.link::after { position: absolute; inset: 0 }`), and the button sits above it.
+  - **Cart** (`/cart`): each line has cover, title, region, platform, "Sold by", a −/+ quantity stepper (up to the stock or 5), price, and remove.
+    - Problems from the quote appear on the line: "Only 2 left" with a "Change to 2" button, sold out, or no longer available. "Proceed to checkout" stays disabled until every line can be bought.
+    - The summary box shows the key count and the total.
+  - **Checkout** (`/checkout`, login required): the order lines plus a payment box with **"Pay €X"** (`simulated_success`) and **"Simulate a declined payment"** (`simulated_decline`).
+    - **Idempotency key:** `crypto.randomUUID()`, one per purchase attempt. If the outcome is unknown (timeout, network error, 5xx), the next click sends the **same** key, so a payment that went through is returned instead of charged again. A clear answer (402 declined, 409 cart changed) creates a new key, because the next click is a new attempt.
+    - **402** → "Payment declined. Nothing was charged." **409** → the fresh cart from the error answer replaces the shown prices and stock immediately ("Your cart changed"). **429** → "Wait a minute."
+    - **Success** → the order (with keys) goes straight into the cache, the cart is emptied, product data is marked outdated (stock changed), and the page moves to `/orders/{id}` with `replace`, so Back doesn't return to an empty checkout.
+  - **Orders** (`/orders`): newest first, 10 per page; number, status, product names, date, key count, total. **Order** (`/orders/:id`): a "Payment successful" banner right after paying, date, simulated payment reference, and each item with its **keys** and a Copy button. Someone else's order → the 404 page.
+  - **Login / Register:** server-side validation messages under each field (422), "Too many attempts" for 429. After logging in, the user returns to `?redirect=`, but only to a path inside this site (`safeRedirect` refuses `//evil.com`). The login page shows the demo account with a "Fill in" button.
+  - **Header:** a cart badge; logged in, "Log in | Register" becomes the user's name (→ My orders) and "Log out". The phone menu and the footer follow the same rules.
 - **Responsive breakpoints:** phone < 768 px, tablet 768–1023 px, desktop ≥ 1024 px.
   - **Phone:** one-row sticky header with ☰, logo, 🔍, 🛒, 👤; side menu; search overlay.
   - **Tablet and desktop:** search bar plus a category bar. The header scrolls away with the page.
@@ -228,7 +246,14 @@ Code: `app/Services/CheckoutService.php`. Everything runs in **one database tran
 - **Checked in a real browser:** headless Chrome at 1440 / 820 / 390 px, plus scripted typing and clicking through the Chrome DevTools Protocol:
   - Phase 7: suggestions, keyboard navigation, no-match message, side menu, overlay;
   - Phase 8: all homepage blocks load; ticking a filter updates the URL and the list; the "Results found" count for 6 filter combinations matches the API exactly; price filter, page 2, empty result, invalid URL (422), the typo search "hollw crwn", the phone filter panel, product page, unknown product (404);
-  - the browser console showed no errors, warnings or failed requests.
+  - Phase 9, the whole purchase flow:
+    - add from a card and from the product page; the cart with +/−;
+    - a guest at checkout → login (wrong password, then the demo account) → back to checkout;
+    - a declined payment (cart kept);
+    - a price changed in the database between seeing and paying (409, new total shown);
+    - a successful payment (order page with 4 keys, cart emptied, Back goes to the cart);
+    - the order list, an unknown order (404), logout, a guest opening an order URL (sent to login), an invalid saved token (logged out), and registration errors, then success;
+  - the browser console showed no errors, warnings or failed requests (only the HTTP errors the test caused on purpose).
 
 ### Design reference (from eneba.com screenshots)
 - **Colours (measured from screenshot pixels):**

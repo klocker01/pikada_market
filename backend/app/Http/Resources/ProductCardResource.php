@@ -28,6 +28,7 @@ class ProductCardResource extends JsonResource
             'platform' => new LookupResource($this->whenLoaded('platform')),
             'region' => new LookupResource($this->whenLoaded('region')),
             'price_cents' => $priceCents,              // cheapest in-stock offer, null = sold out
+            'cheapest_offer_id' => $this->cheapest_offer_id === null ? null : (int) $this->cheapest_offer_id, // for "add to cart" on cards
             'msrp_cents' => $this->msrp_cents,         // official price, shown crossed out
             'discount_percent' => $this->discountPercent($priceCents),
             'offer_count' => (int) $this->offers_in_stock,

@@ -63,6 +63,30 @@ export const StoreIcon = (props: IconProps) => (
   <Svg {...props}><path d="M4 9.5 5.5 4h13L20 9.5M4 9.5V20h16V9.5M4 9.5h16M9.5 20v-5h5v5" /></Svg>
 );
 
+export const PlusIcon = (props: IconProps) => (
+  <Svg {...props}><path d="M12 5v14M5 12h14" /></Svg>
+);
+
+export const MinusIcon = (props: IconProps) => (
+  <Svg {...props}><path d="M5 12h14" /></Svg>
+);
+
+export const TrashIcon = (props: IconProps) => (
+  <Svg {...props}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></Svg>
+);
+
+export const CheckIcon = (props: IconProps) => (
+  <Svg {...props}><path d="m5 12.5 4.5 4.5L19 7.5" /></Svg>
+);
+
+export const CopyIcon = (props: IconProps) => (
+  <Svg {...props}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></Svg>
+);
+
+export const LockIcon = (props: IconProps) => (
+  <Svg {...props}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Svg>
+);
+
 /* ---------- Category icons (the API sends the icon name, e.g. "gamepad") ---------- */
 
 const GamepadIcon = (props: IconProps) => (

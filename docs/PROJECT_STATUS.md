@@ -1,19 +1,20 @@
 # Project status
 
 > Living document: where the project stands right now. Updated after every phase. Outdated information is **removed**, not kept.
-> **Last updated:** 2026-12-09 (Phase 8)
+> **Last updated:** 2026-12-09 (Phase 9)
 
 ## Current state
 
 - **Live:** frontend https://pikada-market.vercel.app, backend https://pikada-market-api.onrender.com/api/health.
-- **The backend API is complete** (Phases 1–6), with 101 tests.
-- **Frontend so far (Phases 7–8):**
+- **The backend API is complete** (Phases 1–6), with 104 tests.
+- **Every required feature works end to end (Phases 7–9):**
   - responsive layout with our own logo, Eneba-like colours, and the demo notice in the footer;
   - search with typo-tolerant suggestions on every page;
   - **homepage built from the backend blocks** (banners, categories, product rows);
   - **store** with filters (category, platform, region, price, in stock), sorting, search results, chips and pages; all of it lives in the URL;
-  - **product page** with every seller's offer.
-- **Next:** Phase 9: cart, login/register, checkout and orders pages. The "Add to cart" buttons are already on the product page but stay disabled until then.
+  - **product page** with every seller's offer;
+  - **cart → login → simulated payment → keys on the order page**, plus registration and order history.
+- **Next:** Phase 10: responsive and accessibility polish, final docs.
 - Demo account `demo@pikada.test` / `demo12345`.
 
 ## Timeline
@@ -35,7 +36,7 @@
 | 6 | Homepage block endpoints | ✅ done |
 | 7 | Frontend design system + layout (header, nav, footer, demo bar, phone menu, search overlay) | ✅ done |
 | 8 | Frontend: homepage, store, product page | ✅ done |
-| 9 | Frontend: cart, login/register, checkout, orders | ⬜ |
+| 9 | Frontend: cart, login/register, checkout, orders | ✅ done |
 | 10 | Responsive/accessibility polish, final docs | ⬜ |
 | 11 | Optional if time is left: GitHub Actions CI, extras | ⬜ |
 
@@ -99,6 +100,15 @@
 | 2026-12-09 | Phone store: a "Sort and filter (n)" full-screen panel instead of the sidebar, plus horizontal product cards | Matches the Eneba phone layout; the sidebar doesn't fit on a phone |
 | 2026-12-09 | Page numbers are real links (`?page=N`), not buttons | Each page has its own URL and can be opened in a new tab |
 | 2026-12-09 | Product page "Add to cart" buttons shown but disabled until Phase 9 | The layout is final now; a button that does nothing would look broken |
+| 2026-12-09 | "Add to cart" on product cards (owner's decision, like Eneba's phone cards). The card API now sends `cheapest_offer_id`; same price → lower id, and the product page uses the same order | One click from any list; the card's offer is always the product page's "Best price" offer |
+| 2026-12-09 | Cards are an `<article>` with a stretched title link instead of one big link | A button inside a link is invalid HTML and breaks keyboard and screen-reader use |
+| 2026-12-09 | The browser cart stores only offer ids and quantities; the cart and checkout pages ask `/api/cart/quote` every time | Prices and stock change; the server is the only source of truth |
+| 2026-12-09 | Any 401 to a request with a token logs out; the saved token is checked once on page load | Expired (7 days) or revoked tokens can't leave a "logged in" screen that fails |
+| 2026-12-09 | Logout clears the screen first, then revokes the token in the background, and deletes all cached account data (orders, keys) | Instant logout even while Render wakes up; key codes don't stay in memory for the next person |
+| 2026-12-09 | Idempotency key rule: same key after an unknown outcome (timeout, network error, 5xx), new key after a clear answer (402, 409) | A retry can never pay twice, and a new attempt is never mistaken for the old one |
+| 2026-12-09 | After a 409 the checkout shows the fresh cart from the error answer at once | The buyer sees what changed without another request, and pays the new price only by clicking again |
+| 2026-12-09 | Login redirects back only to paths inside the site (`safeRedirect`) | Prevents an open redirect (`/login?redirect=//evil.com`) |
+| 2026-12-09 | Login page shows the demo account with a "Fill in" button | Reviewers can test checkout in two clicks |
 | 2026-12-08 | Commits use author `klocker01` with the GitHub no-reply email (set for this repo only); the first 4 local commits were rewritten before the first push | Keeps the owner's real email out of the public history |
 
 ## Mistakes & fixes
@@ -114,10 +124,13 @@
 | 2026-12-08 | The seeder would have crashed on Render, because Faker was a dev-only package and the Docker image installs without dev packages. Caught before deploy. | Faker moved to production dependencies; a production-style install (`composer install --no-dev`) + seed was tested locally. |
 | 2026-12-09 | The phase table still showed Phases 6 and 7 as not done after they were finished. | Fixed in Phase 8. The table is now checked at every doc update. |
 | 2026-12-09 | Store: with `sort=relevance` in the URL but no search term, the sort menu showed the wrong option; and the phone button "Sort and filter (n)" didn't count a filter with only a maximum price. Found while reviewing the code before the commit. | The frontend now uses the backend's rule (no search term → "Most popular"); the counter counts the price range once if either limit is set. Both were rechecked in the browser. |
+| 2026-12-09 | The footer still showed "Log in" to a logged-in user. Found in the Phase 9 screenshots. | The footer reads the login state like the header. |
 | 2026-12-08 | First Render deploy failed: `connection to 127.0.0.1:5432 … database "laravel"`. `DB_URL` was not set on Render, so Laravel used its built-in defaults. | Set `DB_URL` (exact name) in Render → Environment. `start.sh` now stops with a clear "DB_URL is not set" message instead of the confusing connection error. |
 
 ## Known issues / risks
 
+- **The cart belongs to the browser, not the account:** it stays after logout and isn't shared between devices. A server-side cart would need a new table and merge rules.
+- **Checkout needs HTTPS or localhost:** `crypto.randomUUID()` (the idempotency key) only exists on secure pages. Vercel is HTTPS; opening the dev server through a LAN IP over plain HTTP would fail.
 - **Public demo account:** anyone can log in with it and see its orders (fake keys only).
 - **Stock between restarts:** checkouts are limited (10 per minute per user, 100 keys per order), and `shop:restock` refills emptied offers on every server start. A heavy buyer could still empty an offer until the next restart.
 - **Registration reveals whether an email is registered** ("email already taken"). Almost every site does this; hiding it would need email verification. For the same reason we don't equalize login response *timing* (unknown emails skip the password hash check, so they answer slightly faster).
@@ -128,7 +141,6 @@
 ## Ideas waiting for a decision
 
 - "Trending searches" list in the search overlay (Eneba has it). Could come from a backend endpoint.
-- "Add to cart" directly on product cards (Eneba's phone cards have it). The card API would need the cheapest offer's id (`cheapest_offer_id`). Otherwise buyers add from the product page only.
 
 
 ## Deployment

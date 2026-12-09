@@ -56,7 +56,8 @@ class ProductController extends Controller
                     ->whereHas('availableKeys')
                     ->withCount('availableKeys')
                     ->with('seller')
-                    ->orderBy('price_cents'),
+                    ->orderBy('price_cents')
+                    ->orderBy('id'),   // same price: a fixed order, matching cheapest_offer_id on cards
             ])
             ->where('products.slug', $slug)
             ->firstOrFail();   // no product -> 404

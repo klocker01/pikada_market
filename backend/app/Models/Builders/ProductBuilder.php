@@ -43,8 +43,10 @@ class ProductBuilder extends Builder
     ];
 
     /**
-     * Adds two computed columns to each product:
+     * Adds three computed columns to each product:
      *  - min_price_cents: cheapest active offer that still has keys (null = sold out)
+     *  - cheapest_offer_id: that offer's id, so a card can add it to the cart
+     *    (same price -> lower id, the same order as the product page)
      *  - offers_in_stock: how many sellers can deliver right now
      *
      * SQL idea: LEFT JOIN (SELECT product_id, MIN(price), COUNT(*) FROM offers
@@ -56,13 +58,15 @@ class ProductBuilder extends Builder
         $pricing = Offer::query()
             ->select('product_id')
             ->selectRaw('MIN(price_cents) AS min_price_cents')
+            // PostgreSQL: sort the group's offer ids by price, take the first.
+            ->selectRaw('(ARRAY_AGG(id ORDER BY price_cents, id))[1] AS cheapest_offer_id')
             ->selectRaw('COUNT(*) AS offers_in_stock')
             ->where('is_active', true)
             ->whereHas('availableKeys')
             ->groupBy('product_id');
 
         return $this->leftJoinSub($pricing, 'pricing', 'pricing.product_id', '=', 'products.id')
-            ->addSelect('products.*', 'pricing.min_price_cents')
+            ->addSelect('products.*', 'pricing.min_price_cents', 'pricing.cheapest_offer_id')
             ->addSelect(DB::raw('COALESCE(pricing.offers_in_stock, 0) AS offers_in_stock'));
     }
 

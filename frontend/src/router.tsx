@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router';
+import RequireAuth from './auth/RequireAuth';
 import Layout from './components/layout/Layout';
 import CartPage from './pages/CartPage';
 import CheckoutPage from './pages/CheckoutPage';
@@ -15,7 +16,7 @@ import StorePage from './pages/StorePage';
 /**
  * All pages of the app. Every page renders inside <Layout> (header + footer).
  * Django comparison: urls.py, where each path maps to a view.
- * (Checkout and orders get a login guard in Phase 9.)
+ * Checkout and orders sit inside <RequireAuth>, like @login_required.
  */
 export const router = createBrowserRouter([
   {
@@ -29,9 +30,14 @@ export const router = createBrowserRouter([
       { path: 'cart', element: <CartPage /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'register', element: <RegisterPage /> },
-      { path: 'checkout', element: <CheckoutPage /> },
-      { path: 'orders', element: <OrdersPage /> },
-      { path: 'orders/:id', element: <OrderPage /> },
+      {
+        element: <RequireAuth />,
+        children: [
+          { path: 'checkout', element: <CheckoutPage /> },
+          { path: 'orders', element: <OrdersPage /> },
+          { path: 'orders/:id', element: <OrderPage /> },
+        ],
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
+import { AuthProvider } from './auth/AuthProvider';
+import { CartProvider } from './cart/CartProvider';
 import { router } from './router';
 
 /**
@@ -21,7 +23,12 @@ const queryClient = new QueryClient({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      {/* Login and cart are "global": every page can read them (useAuth, useCart). */}
+      <AuthProvider>
+        <CartProvider>
+          <RouterProvider router={router} />
+        </CartProvider>
+      </AuthProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

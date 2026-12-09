@@ -8,6 +8,8 @@
  * the result. At runtime it is plain JavaScript; types vanish after the build.
  */
 
+import { currentToken } from '../auth/session';
+
 /** Where the API lives. Set VITE_API_URL in .env.local (dev) or in Vercel (prod). */
 export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
@@ -41,17 +43,33 @@ type RequestOptions = {
   timeoutMs?: number;
   /** Lets React Query cancel requests that are no longer needed. */
   signal?: AbortSignal;
+  /** Send this token instead of the saved one (used by logout). */
+  token?: string | null;
 };
+
+/**
+ * Called when the API answers 401 to a request that carried a token: the
+ * token expired or was revoked. The AuthProvider registers a function here
+ * that logs the user out.
+ */
+let onUnauthorized: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
 
 /** Call `/api{path}` and return the parsed JSON body. */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const timeout = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  // Logged in: every request carries "Authorization: Bearer <token>" (Sanctum reads it).
+  const token = options.token !== undefined ? options.token : currentToken();
 
   const response = await fetch(`${API_URL}/api${path}`, {
     method: options.method ?? 'GET',
     headers: {
       Accept: 'application/json',
       ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
@@ -59,6 +77,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   // 204 No Content has no body.
   const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);
+
+  if (response.status === 401 && token) onUnauthorized?.();
 
   if (!response.ok) {
     const json = (body ?? {}) as { message?: string; code?: string };

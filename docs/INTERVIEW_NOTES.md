@@ -750,3 +750,108 @@ def store(request):
 - **Two bugs found in my own review and fixed before committing:**
   - `sort=relevance` without a search term made the sort menu show the wrong option;
   - the phone filter counter ignored a filter with only a maximum price.
+
+### Practice questions (Phase 8)
+
+**Q1. Why keep the store filters in the URL (`/store?platform=steam`) instead of in `useState`? Name two benefits for the user.**
+It's not about the number of requests (a filter click sends one request either way). It's about the user:
+1. **Share and bookmark:** copying the link gives someone else exactly the same filtered list ("all Steam games under €15").
+2. **Back button and refresh work:** each filter change is a history entry, so Back undoes it, and a refresh keeps the filters. With `useState`, a refresh resets everything and Back leaves the store.
+
+For the developer, it's also **one source of truth**: the URL parameters have the API's names, so they're passed to `GET /api/products` unchanged, and each URL is cached separately. Django does the same with `request.GET` in a filter form that submits with GET.
+
+**Q2. When you tick a filter, we go back to page 1. Why? What could go wrong if we stayed on page 5?**
+A new filter means a **different, usually smaller list**. Page 5 of "all products" (125 results) exists; page 5 of "Steam + Europe" (18 results = 1 page) doesn't.
+- The user would see **an empty page or "No products found"**, even though 18 products match. That would look like a bug.
+- Even when page 5 exists, the user expects the **top** of the new results (best matches, most popular), not the middle.
+
+It's like Django's paginator: `get_page(5)` on a smaller queryset gives a different page from the one you meant.
+
+**Q3. The backend starts sending a new block type, `video_banner`, that the frontend doesn't know yet. What happens on the homepage, and why is that a good design?**
+Nothing breaks: `BLOCKS['video_banner']` is `undefined`, so that section renders `null` (it's **skipped**), and every other block shows normally. CSS isn't involved; the registry lookup decides.
+- **Why good:** the backend and frontend are deployed separately. The backend can add the new block first, and the frontend shows it once its component ships. An old frontend never crashes on new data.
+- It's the same "tolerant reader" idea as an API client that ignores unknown JSON fields.
+
+---
+
+## Phase 9 — Cart, login, checkout, orders (frontend)
+
+### The flow
+```
+Add to cart (card or offer) -> localStorage [{offer_id, quantity}]
+/cart      -> POST /api/cart/quote          -> today's prices, stock, problems
+/checkout  -> (login required) -> POST /api/checkout {items + prices seen, payment_method, idempotency_key}
+           -> 201 order with keys -> /orders/{id}    | 402 declined | 409 cart changed (fresh cart included)
+/orders    -> GET /api/orders (no keys)     /orders/:id -> GET /api/orders/{id} (with keys)
+```
+
+### 1. Global state with React Context (`useAuth`, `useCart`)
+```tsx
+// React: one provider at the top, any component reads it
+<AuthProvider><CartProvider><RouterProvider router={router} /></CartProvider></AuthProvider>
+
+const { user, logout } = useAuth();      // in the header
+const { add, count } = useCart();        // in the Add to cart button
+```
+```python
+# Django: middleware puts request.user on every request; a context processor makes cart_count available to every template
+def cart(request):
+    return {"cart_count": sum(request.session.get("cart", {}).values())}
+```
+- **Context = "global variables done right":** no passing props through 5 components. When the cart changes, only the components that use `useCart()` re-render.
+- **Provider and hook in separate files** (`CartProvider.tsx` and `useCart.ts`), because React's fast refresh in development needs component files to export only components. The linter caught this.
+
+### 2. The cart lives in the browser, but prices don't
+- localStorage keeps only `[{offer_id: 12, quantity: 2}]`. **The price is never stored**; the cart page asks `/api/cart/quote` every time.
+- **Why:** prices and stock change. If the browser stored €27.19 and the seller raised it to €30, an old copy could be shown or sent. Here the server is the only source of truth, like Django recomputing the cart total from the database, not from the session.
+- **Problems are shown per line:** "Only 2 left" (with a "Change to 2" button), sold out, or no longer available. Checkout is disabled until all lines are fine.
+- **Loading stored data defensively:** `loadCart()` drops malformed lines (old version, edited by hand) and duplicates, and applies the API's limits (20 × 5).
+
+### 3. Login with a token
+```ts
+// client.ts: every request carries the token
+headers: { Authorization: `Bearer ${token}` }
+if (response.status === 401 && token) onUnauthorized();   // expired/revoked -> logout
+```
+```python
+# Django REST Framework: TokenAuthentication reads the same header
+Authorization: Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b
+```
+- **Saved:** `{token, user}` in localStorage, so a reload keeps you logged in.
+- **Checked:** once on page load (`GET /auth/me`). A 401 means logout; a network error means "keep the session" (Render may be waking up).
+- **Logout:** clears the screen immediately, revokes the token in the background, and **deletes all cached account data** (every query key starting with `account`), so key codes don't stay in memory for the next person on that computer.
+- **Route guard** `RequireAuth` = `@login_required`: guests go to `/login?redirect=/checkout` and come back after logging in. **But the real protection is the API** (`auth:sanctum`); the guard is only UX.
+- **Open-redirect protection:** `safeRedirect()` only accepts paths like `/orders`, never `//evil.com`. Otherwise a phishing link could log you in on our site and then send you somewhere else.
+
+### 4. Checkout: the idempotency key (the most important idea of this phase)
+```ts
+const idempotencyKey = useRef(crypto.randomUUID());   // one id per purchase attempt
+// unknown outcome (timeout, network error, 5xx)  -> keep the SAME key: a retry returns the existing order
+// clear "no" (402 declined, 409 cart changed)   -> NEW key: the next click is a new attempt
+```
+- **The problem it solves:** you click "Pay", the server charges you, but the answer is lost (Wi-Fi drops). You click again. Without the key, you'd pay twice. With the same key, the server answers "this order already exists" (200) and shows it.
+- Stripe's API works the same way (`Idempotency-Key` header).
+- **The price you saw is sent with the order.** The server compares it and answers **409 `price_changed`** if the price changed. The error answer contains the fresh cart, so the page shows the new total immediately. You pay the new price only by clicking again.
+- **After success:** the order (with keys) goes straight into the React Query cache (no extra request), the cart is emptied, the product lists are marked outdated (stock changed), and `navigate(..., { replace: true })` makes Back skip the checkout page.
+
+### 5. `useMutation` vs `useQuery`
+- `useQuery` = **read** (GET), cached, run automatically: product, cart quote, orders.
+- `useMutation` = **change something** (POST), run only when you call `mutate()`: login, register, pay. It gives `isPending` (to disable the button and show "Paying…") and `error`.
+- Django comparison: a GET view vs a POST view behind a form.
+
+### 6. Add to cart on cards: valid HTML
+- A `<button>` inside an `<a>` is **invalid HTML**: browsers and screen readers handle it badly.
+- So the card is an `<article>`. The **title link is stretched** over the whole card with CSS (`.link::after { position: absolute; inset: 0 }`), and the button has `z-index: 1` to sit on top. Clicking the cover opens the product; clicking the button adds to the cart.
+- The card uses `cheapest_offer_id` (new in the API, with 3 tests). Same price → lower id, the same order as the product page, so the card always adds the "Best price" offer.
+
+### How it was checked
+- **Backend:** 104 tests (3 new), Pint. **Frontend:** build and lint with no errors.
+- **A headless Chrome script ran the whole purchase flow:**
+  - add from a card and from the product page;
+  - the cart with +/−;
+  - a guest at checkout → login (wrong password, then the demo account) → back at checkout;
+  - a **declined payment** (cart kept);
+  - a **price changed in the database** between seeing and paying (409, new total shown);
+  - a successful payment (4 keys shown, cart emptied, Back goes to the cart);
+  - the orders list, an unknown order → 404, logout, a guest opening an order link → login, an invalid saved token → logged out, registration errors and then success.
+- **0 console errors.** The only HTTP errors were the ones the test caused on purpose (401, 402, 404, 409, 422).

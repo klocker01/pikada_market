@@ -1,0 +1,16 @@
+.button {
+  white-space: nowrap;
+}
+
+.compact {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.added,
+.added:hover:not(:disabled) {
+  border-color: var(--color-positive);
+  background: var(--color-positive);
+  color: var(--color-on-primary);
+}

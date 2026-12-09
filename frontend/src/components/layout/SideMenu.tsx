@@ -1,6 +1,8 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useCatalogFilters } from '../../api/queries';
+import { useAuth } from '../../auth/useAuth';
+import { useCart } from '../../cart/useCart';
 import { useOverlay } from '../../lib/useOverlay';
 import { CartIcon, CategoryIcon, CloseIcon, StoreIcon, UserIcon } from '../icons';
 import Logo from '../Logo';
@@ -10,6 +12,9 @@ import styles from './SideMenu.module.css';
 export default function SideMenu({ onClose }: { onClose: () => void }) {
   const { data } = useCatalogFilters();
   const closeButton = useRef<HTMLButtonElement>(null);
+  const { user, logout } = useAuth();
+  const { count } = useCart();
+  const navigate = useNavigate();
   useOverlay(onClose);
 
   // Move keyboard focus into the menu when it opens (accessibility).
@@ -50,14 +55,37 @@ export default function SideMenu({ onClose }: { onClose: () => void }) {
           <ul className={styles.links}>
             <li>
               <Link to="/cart" className={styles.link}>
-                <CartIcon /> Cart
+                <CartIcon /> Cart{count > 0 && ` (${count})`}
               </Link>
             </li>
-            <li>
-              <Link to="/login" className={styles.link}>
-                <UserIcon /> Log in / Register
-              </Link>
-            </li>
+            {user ? (
+              <>
+                <li>
+                  <Link to="/orders" className={styles.link}>
+                    <UserIcon /> My orders
+                  </Link>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className={styles.link}
+                    onClick={() => {
+                      logout();
+                      onClose();
+                      navigate('/');
+                    }}
+                  >
+                    <CloseIcon /> Log out ({user.name})
+                  </button>
+                </li>
+              </>
+            ) : (
+              <li>
+                <Link to="/login" className={styles.link}>
+                  <UserIcon /> Log in / Register
+                </Link>
+              </li>
+            )}
           </ul>
         </nav>
       </div>

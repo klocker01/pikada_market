@@ -27,6 +27,30 @@ it('lists products with their cheapest in-stock price and discount', function ()
         ->assertJsonPath('data.0.in_stock', true);
 });
 
+it('gives each card the id of its cheapest in-stock offer, for add to cart', function () {
+    $product = productWithOffers(['name' => 'Starfall Odyssey'], prices: [4500, 3000]);
+    Offer::factory()->for($product)->create(['price_cents' => 100]);   // cheaper but no keys
+    $cheapest = $product->offers()->where('price_cents', 3000)->sole();
+
+    $this->getJson('/api/products')->assertJsonPath('data.0.cheapest_offer_id', $cheapest->id);
+});
+
+it('picks the same offer as the product page when two offers have the same price', function () {
+    $product = productWithOffers(['name' => 'Tie Game'], prices: [2000, 2000]);
+
+    $cardOfferId = $this->getJson('/api/products')->json('data.0.cheapest_offer_id');
+    $pageFirstOfferId = $this->getJson("/api/products/{$product->slug}")->json('data.offers.0.id');
+
+    expect($cardOfferId)->toBe($pageFirstOfferId)
+        ->and($cardOfferId)->toBe($product->offers()->min('id'));
+});
+
+it('has no cheapest offer id when the product is sold out', function () {
+    productWithOffers(['name' => 'Sold Out Game'], prices: [999], keysPerOffer: 0);
+
+    $this->getJson('/api/products')->assertJsonPath('data.0.cheapest_offer_id', null);
+});
+
 it('ignores offers without keys when computing the price', function () {
     $product = productWithOffers(['name' => 'Frostbound'], prices: [2500]);
     // A cheaper offer that is sold out (0 keys) must not count.

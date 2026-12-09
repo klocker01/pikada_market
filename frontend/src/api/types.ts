@@ -27,6 +27,8 @@ export type ProductCard = {
   region: Lookup;
   /** Cheapest in-stock offer; null = sold out. */
   price_cents: number | null;
+  /** That cheapest offer's id, for "Add to cart" on the card; null = sold out. */
+  cheapest_offer_id: number | null;
   msrp_cents: number;
   discount_percent: number | null;
   offer_count: number;
@@ -87,3 +89,75 @@ export type CategoryTile = { slug: string; name: string; icon: string; link_url:
 
 /** product_carousel block. */
 export type CarouselBlockData = { items: ProductCard[]; view_all_url: string };
+
+/* ---------- Account, cart, checkout, orders ---------- */
+
+export type User = { id: number; name: string; email: string; created_at: string };
+
+/** POST /api/auth/login and /api/auth/register */
+export type AuthPayload = { user: User; token: string };
+
+/** Laravel's 422 answer: the first problem per field, e.g. { email: ["The email has already been taken."] }. */
+export type ValidationErrorBody = { message: string; errors?: Record<string, string[]> };
+
+/** One cart line as stored in the browser: only which offer and how many. Prices always come from the API. */
+export type CartLine = { offer_id: number; quantity: number };
+
+export type CartProblem = 'unavailable' | 'sold_out' | 'not_enough_stock';
+
+/** One line of POST /api/cart/quote: today's price and stock for a stored cart line. */
+export type CartQuoteItem = {
+  offer_id: number;
+  quantity: number;
+  /** null = the offer doesn't exist any more. */
+  unit_price_cents: number | null;
+  line_total_cents: number;
+  stock: number;
+  problem: CartProblem | null;
+  product: { slug: string; title: string; cover_url: string; platform: string; region: string } | null;
+  seller: { name: string; slug: string } | null;
+};
+
+export type CartQuote = {
+  items: CartQuoteItem[];
+  /** Sum of the lines without problems. */
+  total_cents: number;
+  currency: string;
+  can_checkout: boolean;
+};
+
+/** "simulated_success" or "simulated_decline": the buyer picks how the fake payment ends. */
+export type PaymentMethod = 'simulated_success' | 'simulated_decline';
+
+/** 402/409 answer of POST /api/checkout. */
+export type CheckoutErrorBody = {
+  message: string;
+  code: 'out_of_stock' | 'price_changed' | 'offer_unavailable' | 'payment_declined';
+  /** Fresh prices and stock, to show what changed. */
+  cart: CartQuote;
+};
+
+export type OrderItem = {
+  id: number;
+  product_slug: string | null;
+  product_title: string;
+  cover_url: string | null;
+  seller_name: string;
+  unit_price_cents: number;
+  quantity: number;
+  line_total_cents: number;
+  /** The key codes. Only in GET /api/orders/{id} and the checkout answer, never in the list. */
+  keys?: string[];
+};
+
+export type Order = {
+  id: number;
+  status: 'pending' | 'paid';
+  total_cents: number;
+  currency: string;
+  payment_reference: string | null;
+  created_at: string;
+  paid_at: string | null;
+  item_count: number;
+  items: OrderItem[];
+};
