@@ -148,6 +148,15 @@ Product::query()->withPricing()->search('strfall')->onPlatforms(['steam'])->sort
 - **Login errors** are identical for an unknown email and a wrong password.
 - **Rate limits** (`AppServiceProvider::configureRateLimits`): login 5/min per email and 20/min per IP; register 10/min per IP. The counters are kept in the cache (the `cache` database table in production).
 
+### 4.2c Security headers: built (final security check)
+- **Website** (`frontend/vercel.json`, sent by Vercel on every page):
+  - `Content-Security-Policy`: scripts, styles and fonts only from our own site; images and API calls only from our site and the API; `frame-ancestors 'none'`. Even if an XSS bug slipped in, a script from another site couldn't load, and data couldn't be sent anywhere else.
+  - `X-Frame-Options: DENY` (the older browser version of `frame-ancestors`): no site can show ours in a frame (clickjacking).
+  - `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and a `Permissions-Policy` that turns off camera, microphone, location and payment APIs.
+  - `style-src 'self'` works without `'unsafe-inline'`, because React sets `style={{…}}` through JavaScript (the CSSOM), which CSP allows; the CSS is built into files.
+- **API** (`app/Http/Middleware/SecurityHeaders.php`, global): `nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer`. A header a controller already set is kept (the SVG covers have their own CSP).
+- **Tested:** a local production build served with the same headers; every page, login, checkout, keys and the phone menu showed 0 CSP violations, and a page on another address could not frame the site.
+
 ### 4.3 Checkout and key delivery: built (Phase 5)
 Code: `app/Services/CheckoutService.php`. Everything runs in **one database transaction**, so it's all-or-nothing.
 

@@ -26,6 +26,7 @@ Pikada Market is a marketplace for digital game keys, styled like eneba.com. Vis
 | **Checkout** | Cart → simulated payment → the buyer receives the digital key(s). Safe against double clicks and two people buying the last key at the same moment. |
 | **Authentication** | Register, log in, log out. Checkout and order history need login. |
 | **Styling** | Eneba-like look (colors, typography, spacing, components), responsive from 320 px phones to desktop. |
+| **Security** | Users see only their own orders (no IDOR); React escaping plus a strict Content-Security-Policy against XSS; SQL with bound parameters only; rate limits on login, registration and checkout; security headers against clickjacking. Checked with tests, live probes and headless Chrome. |
 | **Accessibility** | Works with a keyboard (focus stays inside open panels and returns afterwards), labels for screen readers, WCAG AA text contrast, a pause button on the rotating banner. Checked with axe-core: 0 problems on every page. |
 
 ## Try it (2 minutes)
@@ -154,7 +155,7 @@ cd backend && ./vendor/bin/pest
 
 Backend tests run against the separate `pikada_market_test` PostgreSQL database (not SQLite), because the app uses Postgres-only features (`pg_trgm` search, row locks). Each test runs inside a transaction that is rolled back afterwards.
 
-Current coverage (105 tests):
+Current coverage (108 tests):
 - **homepage:** layout order and URLs, every seeded block loads from its source, best sellers / deals / new releases / category rows, banners, categories, bad parameters;
 - **restock:** refills emptied offers only, leaves seeded sold-out and inactive offers alone, keys encrypted, safe to run twice;
 - **checkout and key delivery:**
@@ -172,7 +173,8 @@ Current coverage (105 tests):
 - **typo-tolerant search:** typos, partial names, word order, no false matches, `%`/`_` escaping, suggestions;
 - **product page:** offers sorted by price, no key codes leaked, 404;
 - **demo data:** complete catalog, encrypted keys, no duplicates, demo account;
-- **cover generator.**
+- **cover generator;**
+- **security headers** on every API response, errors included; the covers keep their own stricter CSP.
 
 **CI:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request. The backend job runs Pint and all Pest tests against a real PostgreSQL 18; the frontend job runs `npm ci`, oxlint and the production build. The badge at the top shows the result of the latest commit.
 
@@ -197,7 +199,7 @@ Both Vercel and Render redeploy automatically on every push to `main`.
 |---|---|
 | **Neon** | Region: AWS Europe Central (Frankfurt). Use the direct (non-pooled) connection string. |
 | **Render** | Web Service, root directory `backend`, runtime Docker, free instance, region Frankfurt, health check path **`/api/ping`** (it doesn't touch the database; see below). |
-| **Vercel** | Root directory `frontend`, framework preset Vite. |
+| **Vercel** | Root directory `frontend`, framework preset Vite. `frontend/vercel.json` sends every page to `index.html` (React Router) and adds the security headers (CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`). The CSP names the API address, so **if the backend URL changes, update `VITE_API_URL` and `vercel.json` together.** |
 
 Environment variables:
 
@@ -233,7 +235,7 @@ I built this project with **Claude Code**, an AI coding agent that works in my t
 1. **Plan before code.** My first prompt gave the requirements and my stack (React + TypeScript + Vite, Laravel, PostgreSQL). I asked the AI to analyse it critically, tell me what I might have missed, and not do anything without my permission. Together we made a plan of 12 phases ([PROJECT_STATUS.md](docs/PROJECT_STATUS.md)).
 2. **One phase at a time, with my approval.** The AI shows a plan for the phase, I approve or change it, and then it builds. It may **suggest** ideas but not add them on its own. For example, I approved "Add to cart" on product cards and CI with README screenshots, and I turned down trending searches.
 3. **The AI proves its work.** It doesn't stop at "it compiles":
-   - backend tests (Pest, 105) and a GitHub Actions CI run on every push;
+   - backend tests (Pest, 108) and a GitHub Actions CI run on every push;
    - scripted headless-Chrome runs of the whole purchase flow, locally and on the live site;
    - keyboard tests and axe-core accessibility audits;
    - screenshots at 320–1440 px, which it looks at itself.

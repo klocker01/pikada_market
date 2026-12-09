@@ -6,7 +6,7 @@
 ## Current state
 
 - **Live:** frontend https://pikada-market.vercel.app, backend https://pikada-market-api.onrender.com/api/health.
-- **The backend API is complete** (Phases 1–6), with 105 tests.
+- **The backend API is complete** (Phases 1–6), with 108 tests.
 - **Every required feature works end to end (Phases 7–9):**
   - responsive layout with our own logo, Eneba-like colours, and the demo notice in the footer;
   - search with typo-tolerant suggestions on every page;
@@ -15,7 +15,7 @@
   - **product page** with every seller's offer;
   - **cart → login → simulated payment → keys on the order page**, plus registration and order history;
   - checked at 320–1440 px, with a keyboard, and with axe-core (0 accessibility problems).
-- **CI:** GitHub Actions runs the 105 backend tests, code style, lint and the frontend build on every push (green on the first run).
+- **CI:** GitHub Actions runs the 108 backend tests, code style, lint and the frontend build on every push (green on the first run).
 - **README** has a live link, a 2-minute tour, screenshots and a "How I used AI" section.
 - **Live purchase tested** on 2026-12-09 in headless Chrome on the real site: register → cheapest product → Pay → order #5 shows the decrypted key; the order returns 401 without login and 404 to another user; 0 console errors. (The owner also bought successfully by hand.)
 - **Security check** on 2026-12-09. Nothing exploitable found:
@@ -24,7 +24,7 @@
   - SQL injection: placeholders only; injection text returns 0 results or 422, and Render's Cloudflare also blocks it with 403;
   - open redirect after login: blocked; mass assignment at registration: blocked; fake or logged-out tokens: 401;
   - no debug output on live; CORS allows only the frontend; `composer audit` and `npm audit` report 0 vulnerabilities.
-  - One gap is waiting for a decision: the website sends no security headers (see "Ideas waiting for a decision").
+  - The one gap it found, missing security headers, is fixed: a strict CSP and anti-framing headers on the website, and security headers on the API (see the decisions).
 - **Keep-alive:** cron-job.org calls `/api/ping` every 10 minutes (set up by the owner), so the free Render server doesn't sleep. `/api/ping` never touches the database, so Neon still sleeps when idle.
 - Demo account `demo@pikada.test` / `demo12345`.
 
@@ -129,6 +129,7 @@
 | 2026-12-09 | CI on GitHub Actions: backend (PHP 8.5, PostgreSQL 18 service, Pint + Pest) and frontend (Node 22, oxlint, tsc + Vite build) | Every push is tested on a clean machine, the same versions as local; a badge shows the result. It doesn't block Vercel/Render deploys (warning light, not a gate) |
 | 2026-12-09 | README screenshots: 6 WebP images (≈370 KB in total) taken with headless Chrome from the local demo data | Reviewers see the result without waiting for the free server to wake up; WebP keeps the repo small |
 | 2026-12-09 | Keep the Render server awake with a cron job on cron-job.org (every 10 min, set up by the owner) calling a new **`GET /api/ping`** that never touches the database; Render's health check path changed from `/api/health` to `/api/ping` | Reviewers don't wait a minute. Render's health check runs every few seconds while awake. With the database query in `/api/health`, Neon would stay awake 24/7 (≈186 CU-hours/month at 0.25 CU vs. 100 free) and be suspended mid-month. A test proves `/api/ping` runs no query |
+| 2026-12-09 | Security headers: strict CSP (`default-src 'self'`, no `'unsafe-inline'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` on the website (`frontend/vercel.json`); `nosniff`, `X-Frame-Options`, `default-src 'none'` CSP and `no-referrer` on the API (global middleware) | The security check found that another site could frame ours (clickjacking), and that nothing would limit an XSS bug. The CSP was tested on a local production build with the same headers: 0 violations on every page, and framing was blocked |
 | 2026-12-08 | Commits use author `klocker01` with the GitHub no-reply email (set for this repo only); the first 4 local commits were rewritten before the first push | Keeps the owner's real email out of the public history |
 
 ## Mistakes & fixes
@@ -163,15 +164,13 @@
 - **Accessibility was checked with tools and keyboard scripts, not with a real screen reader** (NVDA, VoiceOver). axe-core finds about half of all WCAG problems; a manual screen-reader pass would find more.
 - **Render's free server would sleep** after 15 min without visitors. The cron job prevents that. If the cron job stops (or Render restarts), the first request takes about 1 minute, and the frontend shows a "waking up" message.
 - **Render's 750 free hours a month** cover exactly one always-awake service (744 hours in a 31-day month). Any other free Render service in the same workspace would share the hours, and when they run out Render suspends all free services until the next month.
+- **The website's CSP names the API address** (`https://pikada-market-api.onrender.com`). If the backend moves, `VITE_API_URL` on Vercel and `frontend/vercel.json` must change together, or the site can't reach the API.
 - **The first database query after 5 idle minutes is slightly slower** (Neon wakes its compute, usually under a second).
 - **The Docker image can't be built locally** (Docker isn't installed), so the first real build happens on Render. If it fails, Render's build log shows why.
 
 ## Ideas waiting for a decision
 
-- **Security headers on the website** (found in the security check). Vercel sends only HSTS, and the API sends none.
-  - **Clickjacking:** another site can show ours inside an invisible frame and trick a logged-in user into clicking, for example "Pay". The impact is small, because payments are simulated.
-  - **No Content-Security-Policy (CSP):** if an XSS bug ever slipped in, nothing would stop a script from reading the login token from localStorage.
-  - **Fix:** headers in `frontend/vercel.json` (`Content-Security-Policy` with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`), plus `nosniff` on the API. First test it on a local production build, because a too strict CSP can break the page.
+- None right now.
 
 
 ## Deployment

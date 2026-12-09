@@ -1008,8 +1008,23 @@ jobs:
 | **Price tampering** | Change the price in the request | The server takes prices from the database; the sent price is only compared | Never trust `request.POST['price']` |
 | **Password guessing** | Try thousands of passwords | 5 attempts per minute per email, 20 per IP; tokens expire after 7 days and only their hash is stored | `django-axes` or a rate limit |
 | **CORS** | A foreign website calls our API from a visitor's browser | Only the frontend's address is allowed | `django-cors-headers` with `CORS_ALLOWED_ORIGINS` |
-| **Clickjacking** (open) | Our page inside an invisible frame on another site | Not yet: needs `X-Frame-Options` or a CSP with `frame-ancestors` (waiting for a decision) | Django's `XFrameOptionsMiddleware` is **on by default**: a good point to mention |
+| **Clickjacking** | Our page inside an invisible frame on another site, so the user clicks "Pay" without knowing | `X-Frame-Options: DENY` and CSP `frame-ancestors 'none'` (in `frontend/vercel.json`); the browser refuses to show us in a frame | Django's `XFrameOptionsMiddleware` is **on by default**: a good point to mention |
 
 **How it was checked:** existing Pest tests (IDOR, tampered price, rate limit, token expiry), live requests (IDs 1–12 with the demo account, fake tokens, injection inputs, CORS), headless Chrome on a local copy (XSS in name, search and URL, open redirect), and `composer audit` / `npm audit` (0 known vulnerabilities).
 
 **Lesson:** Render's Cloudflare firewall blocked the injection inputs with 403 before they reached the app. So I repeated them against the local server: the app itself must be safe, not only the firewall in front of it.
+
+### Security headers (added after the check)
+- **What a header does:** the server tells the browser extra rules for this page. The browser enforces them, so they protect users even from a bug in our own code.
+- **Content-Security-Policy (CSP)** is the most important. It's an allow-list of where the page may load things from:
+  ```
+  default-src 'self';  script-src 'self';  style-src 'self';
+  img-src 'self' https://pikada-market-api.onrender.com;
+  connect-src 'self' https://pikada-market-api.onrender.com;
+  frame-ancestors 'none'
+  ```
+  - If an attacker managed to inject `<script src="https://evil.example/x.js">` or an inline `<script>`, the browser would **refuse to run it**. A stolen token also couldn't be sent anywhere, because `connect-src` only allows our API.
+  - It's **defence in depth:** React escaping is the first wall, and the CSP is the second.
+- **Why no `'unsafe-inline'`:** our CSS is built into files, and React sets `style={{…}}` through JavaScript, which CSP allows. So the strict policy works, as the test showed: 0 violations on every page.
+- **How I tested it safely:** I served the production build locally with exactly the same headers and clicked through every page in headless Chrome, recording each blocked resource. A too strict CSP fails silently: the page just goes blank or loses its fonts. That's why I tested before deploying.
+- **Django comparison:** `SecurityMiddleware` (`SECURE_CONTENT_TYPE_NOSNIFF`, `SECURE_REFERRER_POLICY`), `XFrameOptionsMiddleware`, and the `django-csp` package (built into Django 6 as `ContentSecurityPolicyMiddleware`). Our Laravel equivalent is the small `SecurityHeaders` middleware; for the website, Vercel sends the headers, because Laravel never serves those pages.
