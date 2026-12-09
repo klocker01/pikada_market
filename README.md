@@ -7,7 +7,7 @@
 
 Pikada Market is a marketplace for digital game keys, styled like eneba.com. Visitors browse a catalog, compare offers from different sellers, buy with a simulated payment and receive a (fake) digital key.
 
-**Live demo:** https://pikada-market.vercel.app (API health check: https://pikada-market-api.onrender.com/api/health). The free server sleeps when nobody uses it, so the first page load can take up to a minute; the site shows a "waking up" message meanwhile.
+**Live demo:** https://pikada-market.vercel.app (API health check: https://pikada-market-api.onrender.com/api/health). The free API server would fall asleep after 15 minutes without visitors, so a cron job (cron-job.org) calls `/api/ping` every 10 minutes to keep it awake. If it was asleep anyway, the first page load can take up to a minute, and the site shows a "waking up" message meanwhile.
 
 **Status:** all required features are built, tested and deployed. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for details, decisions and known issues.
 
@@ -154,7 +154,7 @@ cd backend && ./vendor/bin/pest
 
 Backend tests run against the separate `pikada_market_test` PostgreSQL database (not SQLite), because the app uses Postgres-only features (`pg_trgm` search, row locks). Each test runs inside a transaction that is rolled back afterwards.
 
-Current coverage (104 tests):
+Current coverage (105 tests):
 - **homepage:** layout order and URLs, every seeded block loads from its source, best sellers / deals / new releases / category rows, banners, categories, bad parameters;
 - **restock:** refills emptied offers only, leaves seeded sold-out and inactive offers alone, keys encrypted, safe to run twice;
 - **checkout and key delivery:**
@@ -196,7 +196,7 @@ Both Vercel and Render redeploy automatically on every push to `main`.
 | Service | Settings |
 |---|---|
 | **Neon** | Region: AWS Europe Central (Frankfurt). Use the direct (non-pooled) connection string. |
-| **Render** | Web Service, root directory `backend`, runtime Docker, free instance, region Frankfurt, health check path `/api/health`. |
+| **Render** | Web Service, root directory `backend`, runtime Docker, free instance, region Frankfurt, health check path **`/api/ping`** (it doesn't touch the database; see below). |
 | **Vercel** | Root directory `frontend`, framework preset Vite. |
 
 Environment variables:
@@ -211,7 +211,10 @@ Environment variables:
 | Render | `FRONTEND_URL` | the Vercel URL (allowed by CORS) |
 | Vercel | `VITE_API_URL` | the Render URL |
 
-The free Render server sleeps after 15 minutes without traffic. The first request then takes up to a minute, and the frontend shows a "waking up" message meanwhile.
+**Keeping the free server awake:** Render's free server sleeps after 15 minutes without traffic, and the first request then takes up to a minute. A cron job on [cron-job.org](https://cron-job.org) calls `GET https://pikada-market-api.onrender.com/api/ping` every 10 minutes.
+- `/api/ping` answers without touching the database. Render's health check (every few seconds while the server is awake) uses it too. If they used `/api/health`, which runs a query, the Neon database would never sleep and would use up Neon's free compute hours (100 CU-hours a month) by mid-month.
+- One always-awake service uses about 744 of Render's 750 free hours a month, so no other free Render service should run in the same workspace.
+- Turn the cron job off when the demo is no longer needed.
 
 ## Documentation
 

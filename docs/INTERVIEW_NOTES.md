@@ -986,3 +986,10 @@ jobs:
 ### README screenshots
 - 6 WebP images (about 370 KB in total) of home, store, product, checkout and order with keys, plus one phone sheet. They were taken with headless Chrome from the local demo data, so they show only fake data.
 - **Why:** the free server sleeps, and a reviewer reading the README sees the result before waiting a minute.
+
+### Keeping the free server awake: `/api/ping`
+- **The goal:** Render's free server sleeps after 15 idle minutes, and waking takes about a minute. A cron job (cron-job.org) calls the API every 10 minutes, so reviewers never wait.
+- **The trap I found before setting it up:** Render calls its **health check path every few seconds** while the server is awake. Our `/api/health` runs `select 1` on the database, so an always-awake server would keep the **Neon database awake 24/7**. That is about 186 compute hours a month against 100 free; Neon would suspend the database mid-month, and the site would break.
+- **The fix:** `GET /api/ping` returns `{"status":"ok"}` and **never touches the database**. Render's health check and the cron job use it. Neon sleeps after 5 idle minutes and wakes in under a second for a real visitor.
+- **Proved by a test:** `DB::enableQueryLog()`, call `/api/ping`, expect an empty query log. I also checked that the same check *does* see the query of `/api/health`, so the test can really fail.
+- **Django comparison:** a view that returns `JsonResponse({"status": "ok"})` without touching any model, for the load balancer's health check. That's common practice: liveness ("is the process up?") vs. readiness ("can it reach the database?").

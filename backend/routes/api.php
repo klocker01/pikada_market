@@ -17,11 +17,13 @@ use App\Http\Controllers\Api\CoverController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\HomeController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PingController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\SearchSuggestionController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/health', HealthController::class);
+Route::get('/health', HealthController::class);   // API + database (used by the frontend)
+Route::get('/ping', PingController::class);       // API only, no database (Render health check, keep-alive)
 
 // Generated product pictures. {product:slug} = find the Product by its slug column.
 Route::get('/covers/{product:slug}.svg', CoverController::class);

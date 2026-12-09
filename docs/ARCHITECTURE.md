@@ -85,7 +85,8 @@ Relations: a product has many offers; a seller has many offers; an offer has man
 
 | Method | URL | Auth | Purpose |
 |---|---|---|---|
-| GET | `/api/health` | – | ✅ built. Health check; also wakes the sleeping free server |
+| GET | `/api/health` | – | ✅ built. API + database check; the frontend calls it first to wake the sleeping free server |
+| GET | `/api/ping` | – | ✅ built. `{"status":"ok"}` **without touching the database**. Used by Render's health check (every few seconds) and the keep-alive cron job (every 10 min), so the Neon database can still sleep |
 | GET | `/api/covers/{slug}.svg` | – | ✅ built. Generated product cover picture |
 | GET | `/api/home` | – | ✅ built. Homepage layout: active blocks in order, each `{id, type, title, source}` where `source` is the URL of its data |
 | GET | `/api/home/blocks/{key}` | – | ✅ built. Data for one block. Keys: `banners`, `categories`, `bestsellers`, `deals`, `new-releases`, `category` (`?category=slug`). Product rows accept `?limit=` (1–24, default 12) and return `{items, view_all_url}` |

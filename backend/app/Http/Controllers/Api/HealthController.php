@@ -11,10 +11,10 @@ use Throwable;
  * GET /api/health
  *
  * Reports whether the API is running and can reach the database.
- * Used by:
- *  - Render's health check (a failing check marks the deploy as failed),
- *  - the frontend, which calls it first to wake up the sleeping free server
- *    and shows "waking up..." until it answers.
+ * Used by the frontend, which calls it first to wake up the sleeping free
+ * server and shows "waking up..." until it answers.
+ * (Render's health check and the keep-alive job use /api/ping instead, which
+ * doesn't touch the database; see PingController.)
  *
  * This is an "invokable" controller: a class with a single __invoke() method,
  * so the route can point at the class itself (like a one-function Django view).
