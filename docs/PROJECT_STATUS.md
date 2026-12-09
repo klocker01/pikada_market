@@ -1,7 +1,7 @@
 # Project status
 
 > Living document: where the project stands right now. Updated after every phase. Outdated information is **removed**, not kept.
-> **Last updated:** 2026-12-09 (Phase 10)
+> **Last updated:** 2026-12-09 (Phase 11)
 
 ## Current state
 
@@ -15,7 +15,9 @@
   - **product page** with every seller's offer;
   - **cart → login → simulated payment → keys on the order page**, plus registration and order history;
   - checked at 320–1440 px, with a keyboard, and with axe-core (0 accessibility problems).
-- **Next (optional):** Phase 11, GitHub Actions CI that runs the backend tests and the frontend build on every push.
+- **CI:** GitHub Actions runs the 104 backend tests, code style, lint and the frontend build on every push (green on the first run).
+- **README** has a live link, a 2-minute tour and screenshots.
+- **Open:** a keep-alive pinger for Render is waiting for the owner's decision (see "Ideas waiting for a decision").
 - Demo account `demo@pikada.test` / `demo12345`.
 
 ## Timeline
@@ -39,7 +41,7 @@
 | 8 | Frontend: homepage, store, product page | ✅ done |
 | 9 | Frontend: cart, login/register, checkout, orders | ✅ done |
 | 10 | Responsive/accessibility polish, final docs | ✅ done |
-| 11 | Optional if time is left: GitHub Actions CI, extras | ⬜ |
+| 11 | Optional: GitHub Actions CI, README screenshots | ✅ done |
 
 ## Decisions
 
@@ -116,6 +118,8 @@
 | 2026-12-09 | Panels trap focus and return it to their opener; page changes focus `<main>` | Standard dialog behaviour (WAI-ARIA); screen readers otherwise don't notice a page change in a single-page app |
 | 2026-12-09 | Pause button on the rotating banner; 24 px dot targets | WCAG 2.2.2 (moving content must be stoppable) and 2.5.8 (minimum touch target) |
 | 2026-12-09 | Accessibility checked with axe-core run in headless Chrome (installed outside the project, not a dependency) | An objective, repeatable check without adding packages to the app |
+| 2026-12-09 | CI on GitHub Actions: backend (PHP 8.5, PostgreSQL 18 service, Pint + Pest) and frontend (Node 22, oxlint, tsc + Vite build) | Every push is tested on a clean machine, the same versions as local; a badge shows the result. It doesn't block Vercel/Render deploys (warning light, not a gate) |
+| 2026-12-09 | README screenshots: 6 WebP images (≈370 KB in total) taken with headless Chrome from the local demo data | Reviewers see the result without waiting for the free server to wake up; WebP keeps the repo small |
 | 2026-12-08 | Commits use author `klocker01` with the GitHub no-reply email (set for this repo only); the first 4 local commits were rewritten before the first push | Keeps the owner's real email out of the public history |
 
 ## Mistakes & fixes
@@ -146,12 +150,15 @@
 - **Registration reveals whether an email is registered** ("email already taken"). Almost every site does this; hiding it would need email verification. For the same reason we don't equalize login response *timing* (unknown emails skip the password hash check, so they answer slightly faster).
 - **No automated frontend tests in the repository.** Every page was checked with scripted headless-Chrome runs (purchase flow, keyboard, axe-core, 4 widths; see ARCHITECTURE section 5), but those scripts aren't part of the repo. Vitest + Testing Library or Playwright tests could be added.
 - **Accessibility was checked with tools and keyboard scripts, not with a real screen reader** (NVDA, VoiceOver). axe-core finds about half of all WCAG problems; a manual screen-reader pass would find more.
-- **Render's free server sleeps** after 15 min without visitors, and the first request then takes about 1 minute. The frontend shows a "waking up" message (built). A keep-alive pinger is optional.
+- **Render's free server sleeps** after 15 min without visitors, and the first request then takes about 1 minute. The frontend shows a "waking up" message (built). A keep-alive pinger is waiting for a decision (see below).
 - **The Docker image can't be built locally** (Docker isn't installed), so the first real build happens on Render. If it fails, Render's build log shows why.
 
 ## Ideas waiting for a decision
 
-- None right now.
+- **Keep-alive pinger for Render** (owner is considering it). An outside service calls the API every 5–10 minutes, so Render never sleeps and reviewers don't wait about a minute.
+  - **Risk found before setting it up:** Render calls the health check path (`/api/health`) every few seconds while the server is awake, and `/api/health` queries the database. A server that is always awake would keep the **Neon** database awake 24/7. That is about 186 CU-hours a month at 0.25 CU, while Neon's free plan includes 100 CU-hours per project. Neon would suspend the database in the middle of the month.
+  - **Needed first:** a `GET /api/ping` route that doesn't touch the database, set as Render's health check path and used by the pinger. Neon then sleeps after 5 idle minutes and wakes in under a second for a real visitor.
+  - Render's 750 free instance hours a month cover **one** always-on service (31 × 24 = 744 hours) only if no other free Render service runs in the same workspace.
 
 
 ## Deployment

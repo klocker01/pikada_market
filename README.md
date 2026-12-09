@@ -1,5 +1,7 @@
 # Pikada Market
 
+[![CI](https://github.com/klocker01/pikada_market/actions/workflows/ci.yml/badge.svg)](https://github.com/klocker01/pikada_market/actions/workflows/ci.yml)
+
 > ⚠️ **Demo project for the Eneba internship assessment.**
 > Not affiliated with Eneba. No real payments. All games, sellers and keys are fictional.
 
@@ -8,6 +10,8 @@ Pikada Market is a marketplace for digital game keys, styled like eneba.com. Vis
 **Live demo:** https://pikada-market.vercel.app (API health check: https://pikada-market-api.onrender.com/api/health). The free server sleeps when nobody uses it, so the first page load can take up to a minute; the site shows a "waking up" message meanwhile.
 
 **Status:** all required features are built, tested and deployed. See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for details, decisions and known issues.
+
+![Homepage: banners, categories and product rows, all loaded from backend blocks](docs/screenshots/home.webp)
 
 ---
 
@@ -31,6 +35,18 @@ Pikada Market is a marketplace for digital game keys, styled like eneba.com. Vis
 3. **Product page:** compare the offers from different sellers, then **Add to cart**.
 4. **Cart → Proceed to checkout → log in** with the demo account (`demo@pikada.test` / `demo12345`, or the "Fill in" button).
 5. Try **Simulate a declined payment** first (nothing is charged, the cart stays), then **Pay**: the keys appear on the order page and stay under *My orders*.
+
+## Screenshots
+
+| Store with filters in the URL | Product page: offers from several sellers |
+|---|---|
+| ![Store filtered by Steam, Xbox and Europe, sorted by price](docs/screenshots/store.webp) | ![Product page with two sellers' offers, the cheapest marked "Best price"](docs/screenshots/product.webp) |
+| **Checkout with the simulated payment** | **Order page with the delivered keys** |
+| ![Checkout: order lines, total, "Pay" and "Simulate a declined payment"](docs/screenshots/checkout.webp) | ![Order page after payment: "Payment successful" and the key codes with Copy buttons](docs/screenshots/order-keys.webp) |
+
+**On a phone** (home, store, cart):
+
+![Three phone screens: homepage, store list with "Sort and filter", cart](docs/screenshots/phone.webp)
 
 ## Tech stack
 
@@ -158,6 +174,8 @@ Current coverage (104 tests):
 - **demo data:** complete catalog, encrypted keys, no duplicates, demo account;
 - **cover generator.**
 
+**CI:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request. The backend job runs Pint and all Pest tests against a real PostgreSQL 18; the frontend job runs `npm ci`, oxlint and the production build. The badge at the top shows the result of the latest commit.
+
 Frontend checks: `cd frontend && npm run build` (TypeScript + Vite) and `npm run lint` (oxlint). There are no automated frontend tests in the repository. Every page was checked with scripted headless-Chrome runs instead: the full purchase flow, keyboard use, an axe-core accessibility scan, and layout at 320 / 390 / 820 / 1440 px. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 5.
 
 Parallel-request behaviour (two buyers racing for the last key, double-clicked "Pay") was also checked by hand against a multi-worker server. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#43-checkout-and-key-delivery-built-phase-5).
@@ -165,7 +183,8 @@ Parallel-request behaviour (two buyers racing for the last key, double-clicked "
 ## Deployment
 
 ```
-GitHub (main branch) ──push──▶ Vercel: builds frontend/ (Vite)
+GitHub (main branch) ──push──▶ GitHub Actions: tests + build (CI badge)
+                     ├─push──▶ Vercel: builds frontend/ (Vite)
                      └─push──▶ Render: builds backend/Dockerfile, runs migrations on start
                                         │
                                         ▼

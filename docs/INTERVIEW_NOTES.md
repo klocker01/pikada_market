@@ -920,3 +920,69 @@ Accessibility is mostly HTML and CSS, so it's the same in Django templates. The 
 - **README:** live demo link, a 2-minute "Try it" tour for reviewers, an accessibility row, and how the frontend was checked.
 - **ARCHITECTURE:** every section is built; the accessibility measures and audit results are in section 5.
 - **PROJECT_STATUS:** all phases done; decisions; 3 new entries under "Mistakes & fixes"; honest known issues (no automated frontend tests in the repo; no real screen-reader test).
+
+### Practice questions (Phase 10)
+
+**Q1. At 320 px our automatic check ("nothing wider than the screen") passed, but the menu button had shrunk to a dot. Why didn't the check catch it, and what did?**
+The check measured only **one thing**: is the page wider than the screen (`scrollWidth > clientWidth`)? Nothing stuck out, because **flexbox shrinks items to make them fit**. The button got narrower instead of overflowing, so the check passed even though the layout was broken. **The 320 px screenshot** caught it.
+- **Lesson:** a passing test only proves what it measures. Combine automated checks with looking at the result.
+- After the fix, a second check measures the button **widths** and overlaps at 5 screen sizes.
+
+**Q2. What is a "focus trap" in a panel, and why does the phone menu need one?**
+While a panel (dialog) is open, **Tab and Shift+Tab move only between the elements inside it**. From the last element, Tab jumps back to the first.
+- **Why:** keyboard users move with Tab. Without the trap, the next Tab after the menu's last link lands on links **behind** the menu, on the hidden page. The user can't see where the focus is, and the menu is still open.
+- It goes together with: focus moves **into** the panel when it opens, **Escape** closes it, and focus **returns to the ☰ button** after closing. This is the WAI-ARIA dialog pattern.
+
+**Q3. Why must a React app move the focus itself when the page changes, when a normal Django site doesn't have to?**
+✅ Right that React doesn't do it. The reason:
+- **Django:** each click loads a **whole new HTML page**. The browser resets the focus to the top, and screen readers announce the new page title.
+- **React single-page app:** clicking a link **only swaps part of the page** with JavaScript; the browser never loads a new page. To a screen reader, nothing happened, and the focus stays on the link that no longer exists.
+- **So our `Layout` moves the focus to `<main>`** when the path changes. Screen readers then read the new content, and the next Tab starts there, as after a real page load.
+
+---
+
+## Phase 11 — Continuous integration (CI) and README screenshots
+
+### What CI is
+**CI = an automatic check on every push.** GitHub starts a clean Linux machine, installs the project from scratch, and runs the tests and the build. The result is a ✓ or ✗ next to every commit, plus the badge in the README.
+
+```yaml
+# .github/workflows/ci.yml (simplified)
+on: [push, pull_request]
+jobs:
+  backend:
+    services:
+      postgres: { image: postgres:18 }       # a throwaway database for the tests
+    steps:
+      - composer install
+      - cp .env.example .env && php artisan key:generate
+      - vendor/bin/pint --test                # code style
+      - php artisan test                      # 104 Pest tests
+  frontend:
+    steps:
+      - npm ci                                # exact versions from package-lock.json
+      - npm run lint                          # oxlint
+      - npm run build                         # TypeScript check + Vite build
+```
+```yaml
+# Django equivalent: the same idea
+- run: pip install -r requirements.txt
+- run: python manage.py test                  # with a postgres service
+- run: ruff check .
+```
+
+### Why it matters
+- **"Works on my machine" → works on a clean machine.** A forgotten file, a package missing from the lock file, or a test that only passes with your local data shows up immediately.
+- **The same versions as local and production:** PHP 8.5, PostgreSQL 18 (the tests need `pg_trgm` and row locks, so not SQLite), Node 22.
+- **Reviewers see a green badge** without running anything.
+- It was green on the first run: backend 37 s (104 tests), frontend 20 s.
+
+### Choices to be able to explain
+- **`npm ci` instead of `npm install`:** installs exactly what `package-lock.json` says and fails if the lock file is out of date. Reproducible builds.
+- **`concurrency` / `cancel-in-progress`:** a new push cancels the old, still-running check. Saves minutes.
+- **`permissions: contents: read`:** the workflow can only read the repo (least privilege).
+- **Not a deploy gate:** Vercel and Render deploy on their own, so a red CI is a warning light, not a blocker. A real team would make deploys wait for green CI.
+
+### README screenshots
+- 6 WebP images (about 370 KB in total) of home, store, product, checkout and order with keys, plus one phone sheet. They were taken with headless Chrome from the local demo data, so they show only fake data.
+- **Why:** the free server sleeps, and a reviewer reading the README sees the result before waiting a minute.
